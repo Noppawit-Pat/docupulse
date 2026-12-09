@@ -267,8 +267,60 @@ export const userCreateSchema = z.object({
       required_error: 'กรุณาระบุรหัสผ่าน',
       invalid_type_error: 'กรุณาระบุรหัสผ่าน',
     })
-    .min(8, 'รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร'),
+    .min(8, 'รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร')
+    .max(256, 'รหัสผ่านต้องมีความยาวไม่เกิน 256 ตัวอักษร'),
 });
+
+/**
+ * Validates partial or full user updates including dynamic role slug and optional admin password reset.
+ */
+export const userUpdateSchema = z
+  .object({
+    fullName: requiredTrimmedString('กรุณาระบุชื่อ-นามสกุล').optional(),
+    email: z
+      .string()
+      .trim()
+      .nullable()
+      .optional()
+      .transform((v) => (v === undefined ? undefined : v && v.length > 0 ? v : null))
+      .refine((v) => v === undefined || v === null || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), {
+        message: 'รูปแบบอีเมลไม่ถูกต้อง',
+      }),
+    department: optionalUpdateNullableString(),
+    role: requiredTrimmedString('กรุณาเลือกบทบาทผู้ใช้งาน')
+      .regex(/^[A-Z][A-Z0-9_]{1,49}$/, 'รหัสบทบาทผู้ใช้งานไม่ถูกต้อง')
+      .optional(),
+    canDownload: z
+      .boolean({ invalid_type_error: 'สิทธิ์ดาวน์โหลดต้องเป็นค่าจริงหรือเท็จ' })
+      .optional(),
+    isActive: z
+      .boolean({ invalid_type_error: 'สถานะผู้ใช้งานต้องเป็นค่าจริงหรือเท็จ' })
+      .optional(),
+    mustChangePassword: z
+      .boolean({ invalid_type_error: 'สถานะบังคับเปลี่ยนรหัสผ่านต้องเป็นค่าจริงหรือเท็จ' })
+      .optional(),
+    password: z
+      .string({ invalid_type_error: 'รหัสผ่านไม่ถูกต้อง' })
+      .min(8, 'รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร')
+      .max(256, 'รหัสผ่านต้องมีความยาวไม่เกิน 256 ตัวอักษร')
+      .optional(),
+    unlock: z
+      .boolean({ invalid_type_error: 'คำสั่งปลดล็อกบัญชีต้องเป็นค่าจริงหรือเท็จ' })
+      .optional(),
+  })
+  .refine(
+    (val) =>
+      val.fullName !== undefined ||
+      val.email !== undefined ||
+      val.department !== undefined ||
+      val.role !== undefined ||
+      val.canDownload !== undefined ||
+      val.isActive !== undefined ||
+      val.mustChangePassword !== undefined ||
+      val.password !== undefined ||
+      val.unlock !== undefined,
+    { message: 'กรุณาระบุข้อมูลที่ต้องการแก้ไข' }
+  );
 
 const permissionsArraySchema = z
   .array(

@@ -66,29 +66,44 @@ function extractParts(
 }
 
 /**
- * Formats an ISO date (`YYYY-MM-DD`) or ISO-8601 timestamp into Thai Buddhist Era `DD/MM/BBBB`.
+ * Converts an ISO date (`YYYY-MM-DD`) or ISO-8601 timestamp into an `Asia/Bangkok` calendar date (`YYYY-MM-DD`).
  */
-export function formatBuddhistDate(isoDate: string): string {
-  const trimmed = isoDate.trim();
+export function toBangkokIsoDate(input: string): string | null {
+  const trimmed = input.trim();
+  if (!trimmed) {
+    return null;
+  }
+
   const dateOnlyMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
   if (dateOnlyMatch) {
     const year = Number(dateOnlyMatch[1]);
     const month = Number(dateOnlyMatch[2]);
     const day = Number(dateOnlyMatch[3]);
     if (!isValidGregorianDate(year, month, day)) {
-      return '';
+      return null;
     }
-    return `${pad2(day)}/${pad2(month)}/${year + BUDDHIST_ERA_OFFSET}`;
+    return `${year}-${pad2(month)}-${pad2(day)}`;
   }
 
   const parsed = new Date(trimmed);
   if (Number.isNaN(parsed.getTime())) {
-    return '';
+    return null;
   }
 
   const parts = extractParts(bangkokDateFormatter, parsed);
-  const year = Number(parts.year);
-  return `${parts.day}/${parts.month}/${year + BUDDHIST_ERA_OFFSET}`;
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
+/**
+ * Formats an ISO date (`YYYY-MM-DD`) or ISO-8601 timestamp into Thai Buddhist Era `DD/MM/BBBB`.
+ */
+export function formatBuddhistDate(isoDate: string): string {
+  const bangkokIso = toBangkokIsoDate(isoDate);
+  if (!bangkokIso) {
+    return '';
+  }
+  const [yearStr, monthStr, dayStr] = bangkokIso.split('-');
+  return `${dayStr}/${monthStr}/${Number(yearStr) + BUDDHIST_ERA_OFFSET}`;
 }
 
 /**
@@ -199,6 +214,40 @@ export function normalizeDateSearchQuery(query: string): string[] {
 export function todayBangkokIso(): string {
   const parts = extractParts(bangkokDateFormatter, new Date());
   return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
+/**
+ * Adds whole calendar days to an ISO `YYYY-MM-DD` date.
+ */
+export function addDaysIso(isoDate: string, days: number): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim());
+  if (!match) {
+    throw new Error('รูปแบบวันที่อ้างอิงไม่ถูกต้อง');
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (!isValidGregorianDate(year, month, day)) {
+    throw new Error('วันที่อ้างอิงไม่ถูกต้องตามปฏิทิน');
+  }
+  const dt = new Date(Date.UTC(year, month - 1, day + days));
+  return dt.toISOString().slice(0, 10);
+}
+
+/**
+ * Returns the signed whole-day difference (`toIso - fromIso`) in UTC calendar days.
+ */
+export function diffDaysIso(fromIso: string, toIso: string): number {
+  const fromNorm = toBangkokIsoDate(fromIso);
+  const toNorm = toBangkokIsoDate(toIso);
+  if (!fromNorm || !toNorm) {
+    throw new Error('รูปแบบวันที่อ้างอิงไม่ถูกต้อง');
+  }
+  const [fy, fm, fd] = fromNorm.split('-').map(Number);
+  const [ty, tm, td] = toNorm.split('-').map(Number);
+  const fromMs = Date.UTC(fy!, fm! - 1, fd!);
+  const toMs = Date.UTC(ty!, tm! - 1, td!);
+  return Math.round((toMs - fromMs) / (24 * 60 * 60 * 1000));
 }
 
 /**

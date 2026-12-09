@@ -5,6 +5,7 @@ import {
   requireAuth,
   verifySameOrigin,
 } from '@/lib/auth';
+import { destroyCancelledRevisionAndGetRow } from '@/lib/destruction';
 import { formatZodErrorThai, transitionSchema } from '@/lib/validation';
 import {
   toPublicDocumentRevision,
@@ -57,9 +58,31 @@ export async function POST(
     }
 
     if (parsed.data.targetAction === 'DESTROY') {
+      const rawObj =
+        typeof rawBody === 'object' && rawBody !== null && !Array.isArray(rawBody)
+          ? (rawBody as Record<string, unknown>)
+          : {};
+      const extraNotes =
+        typeof rawObj.notes === 'string'
+          ? rawObj.notes
+          : typeof rawObj.destructionNotes === 'string'
+            ? rawObj.destructionNotes
+            : undefined;
+      const destroyNotes =
+        parsed.data.comment ?? parsed.data.cancellationReason ?? extraNotes;
+
+      const destroyed = await destroyCancelledRevisionAndGetRow(
+        revisionId,
+        auth.user,
+        destroyNotes ?? undefined,
+        undefined,
+        undefined,
+        { ipAddress: getRequestIp(req) }
+      );
+
       return NextResponse.json(
-        { error: 'กรุณาดำเนินการทำลายเอกสารผ่านเส้นทาง /api/documents/[id]/destroy' },
-        { status: 400, headers: { 'Cache-Control': 'no-store' } }
+        { document: toPublicDocumentRevision(destroyed) },
+        { status: 200, headers: { 'Cache-Control': 'no-store' } }
       );
     }
 

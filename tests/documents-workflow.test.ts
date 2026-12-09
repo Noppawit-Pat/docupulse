@@ -707,7 +707,7 @@ describe('9-state workflow, atomic publish, copy recall, Master List query, and 
     };
     expect(failedPubBody.error).not.toMatch(/SQLITE|UNIQUE constraint|SQL/i);
 
-    // DESTROY via /transition returns clean 400 pointing to /api/documents/[id]/destroy
+    // DESTROY via /transition on an ACTIVE (non-CANCELLED) revision returns clean Thai 400
     const destroyViaTransition = await transitionPost(
       new Request(`http://localhost:3000/api/documents/${approvedId}/transition`, {
         method: 'POST',
@@ -718,7 +718,8 @@ describe('9-state workflow, atomic publish, copy recall, Master List query, and 
     );
     expect(destroyViaTransition.status).toBe(400);
     const destroyMsg = ((await destroyViaTransition.json()) as { error: string }).error;
-    expect(destroyMsg).toContain('/api/documents/[id]/destroy');
+    expect(destroyMsg).toContain('CANCELLED');
+    expect(destroyMsg).not.toMatch(/SQLITE|SQL|Error:/i);
   });
 
   it('supports CONFIRM_NO_CHANGE without incrementing revisionNo and ADMIN-only MANUAL_CANCEL deactivating copies', async () => {
