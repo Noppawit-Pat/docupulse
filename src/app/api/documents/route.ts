@@ -29,6 +29,8 @@ export async function GET(req: Request) {
         docSubtype: searchParams.get('docSubtype') ?? undefined,
         category: searchParams.get('category') ?? undefined,
         status: searchParams.get('status') ?? undefined,
+        fromDate: searchParams.get('fromDate') ?? undefined,
+        toDate: searchParams.get('toDate') ?? undefined,
         sortBy: searchParams.get('sortBy') ?? undefined,
         sortDir: sortDirParam === 'asc' || sortDirParam === 'desc' ? sortDirParam : undefined,
         page: Number(searchParams.get('page')) || 1,

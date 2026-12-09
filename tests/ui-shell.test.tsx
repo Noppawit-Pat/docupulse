@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '../src/components/AppShell';
 import { StatusPill } from '../src/components/StatusPill';
@@ -553,5 +555,255 @@ describe('DocuPulse UI shell: Light default, theme toggle, collapsible sidebar, 
       );
       expect(anchorClickSpy).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('uses line-height 1.35 on html, body in src/app/globals.css', () => {
+    const css = readFileSync(
+      path.resolve(process.cwd(), 'src/app/globals.css'),
+      'utf8'
+    );
+    expect(css).toMatch(/html,\s*body\s*\{[^}]*line-height:\s*1\.35;/);
+    expect(css).not.toMatch(/html,\s*body\s*\{[^}]*line-height:\s*1\.4;/);
+  });
+
+  it('validates MasterListPage date inputs mid-typing without 400 errors, forwards valid fromDate/toDate, and aborts stale fetches', async () => {
+    const makePayload = (docNumber: string, title: string) => ({
+      items: [
+        {
+          id: `id-${docNumber}`,
+          docNumber,
+          title,
+          revisionNo: '00',
+          docType: 'WI',
+          docTypeLabelTh: 'วิธีปฏิบัติงาน (WI)',
+          docSubtype: null,
+          category: 'Chemistry',
+          status: 'ACTIVE',
+          statusLabelTh: 'ใช้งาน (ACTIVE)',
+          effectiveDate: '2026-12-09',
+          effectiveDateTh: '09/12/2569',
+          nextReviewDate: '2027-12-09',
+          nextReviewDateTh: '09/12/2570',
+          copyDepartments: [],
+        },
+      ],
+      total: 1,
+      page: 1,
+      pageSize: 20,
+      totalPages: 1,
+    });
+
+    let resolveSlowFetch!: (val: unknown) => void;
+    let slowSignal: AbortSignal | null | undefined;
+    const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url.includes('q=slow')) {
+        slowSignal = init?.signal;
+        return new Promise((resolve, reject) => {
+          resolveSlowFetch = resolve;
+          init?.signal?.addEventListener('abort', () => {
+            reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }));
+          });
+        });
+      }
+      if (url.includes('q=fast')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => makePayload('WI-FAST-002', 'เอกสารล่าสุด'),
+        });
+      }
+      if (url.includes('fromDate=')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => makePayload('WI-DATE-003', 'เอกสารช่วงวันที่'),
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => makePayload('WI-INIT-001', 'เอกสารเริ่มต้น'),
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <ThemeProvider>
+        <ToastProvider>
+          <AppShell
+            user={{
+              id: '1',
+              username: 'viewer',
+              fullName: 'Lab Viewer',
+              role: 'VIEWER',
+              canDownload: false,
+              mustChangePassword: false,
+            }}
+          >
+            <MasterListPage />
+          </AppShell>
+        </ToastProvider>
+      </ThemeProvider>
+    );
+
+    const table = await screen.findByRole('table');
+    expect(within(table).getByText('WI-INIT-001')).toBeInTheDocument();
+
+    // Partial mid-typing date shows inline validation hint, keeps table intact, and does NOT call API with partial fromDate
+    const fromInput = screen.getByLabelText(/วันประกาศใช้ตั้งแต่/i);
+    fireEvent.change(fromInput, { target: { value: '09/12' } });
+
+    expect(await screen.findByText(/ตัวอย่าง 09\/12\/2569/)).toBeInTheDocument();
+    expect(within(screen.getByRole('table')).getByText('WI-INIT-001')).toBeInTheDocument();
+
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 180));
+    });
+    expect(
+      fetchMock.mock.calls.some(([callUrl]) => String(callUrl).includes('fromDate=09'))
+    ).toBe(false);
+
+    // Valid complete Buddhist Era range clears hint and forwards fromDate & toDate
+    const toInput = screen.getByLabelText(/วันประกาศใช้ถึง/i);
+    fireEvent.change(fromInput, { target: { value: '01/12/2569' } });
+    fireEvent.change(toInput, { target: { value: '31/12/2569' } });
+
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.some(
+          ([callUrl]) =>
+            String(callUrl).includes('fromDate=01%2F12%2F2569') &&
+            String(callUrl).includes('toDate=31%2F12%2F2569')
+        )
+      ).toBe(true);
+    });
+    expect(await screen.findByText('WI-DATE-003')).toBeInTheDocument();
+
+    // AbortController: slow request aborted when newer query arrives; stale resolution cannot overwrite newer result
+    const searchInput = screen.getByLabelText(/ค้นหาทะเบียนเอกสาร/i);
+    fireEvent.change(searchInput, { target: { value: 'slow' } });
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.some(([u]) => String(u).includes('q=slow'))).toBe(true);
+    });
+    expect(slowSignal).toBeDefined();
+
+    fireEvent.change(searchInput, { target: { value: 'fast' } });
+    await waitFor(() => {
+      expect(slowSignal?.aborted).toBe(true);
+      expect(screen.getByText('WI-FAST-002')).toBeInTheDocument();
+    });
+
+    resolveSlowFetch?.({
+      ok: true,
+      json: async () => makePayload('WI-STALE-999', 'ไม่ควรทับ'),
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByText('WI-FAST-002')).toBeInTheDocument();
+    expect(screen.queryByText('WI-STALE-999')).toBeNull();
+  });
+
+  it('GlobalSearchModal only navigates on Enter when search input is focused and guards loading on aborted fetches', async () => {
+    let rejectFirst!: (reason?: unknown) => void;
+    let firstAborted = false;
+
+    const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url.includes('q=first')) {
+        return new Promise((_resolve, reject) => {
+          rejectFirst = reject;
+          init?.signal?.addEventListener('abort', () => {
+            firstAborted = true;
+          });
+        });
+      }
+      if (url.includes('q=second')) {
+        return new Promise(() => {
+          // Intentionally keep second fetch pending while first rejects with non-Abort or late settle
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({
+          items: [
+            {
+              id: 'rev-enter-1',
+              docNumber: 'QM-ENT-001',
+              title: 'เอกสารทดสอบปุ่ม Enter',
+              revisionNo: '00',
+              docType: 'QM',
+              category: 'Management',
+              status: 'ACTIVE',
+              effectiveDateTh: '09/12/2569',
+            },
+          ],
+          total: 1,
+          page: 1,
+          pageSize: 8,
+          totalPages: 1,
+        }),
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <ThemeProvider>
+        <ToastProvider>
+          <AppShell
+            user={{
+              id: '1',
+              username: 'admin',
+              fullName: 'Admin User',
+              role: 'ADMIN',
+              canDownload: true,
+              mustChangePassword: false,
+            }}
+          >
+            <div>Body</div>
+          </AppShell>
+        </ToastProvider>
+      </ThemeProvider>
+    );
+
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    const dialog = await screen.findByRole('dialog');
+    const searchInput = within(dialog).getByPlaceholderText(/ค้นหาเลขที่เอกสาร|ค้นหาเอกสาร/i);
+
+    // Load results and verify Enter while focus is on Close button does NOT navigate to results[0]
+    fireEvent.change(searchInput, { target: { value: 'QM-ENT-001' } });
+    expect(await within(dialog).findByText('QM-ENT-001')).toBeInTheDocument();
+
+    const closeBtn = within(dialog).getByRole('button', { name: /ปิดหน้าต่างค้นหา/i });
+    closeBtn.focus();
+    fireEvent.keyDown(closeBtn, { key: 'Enter' });
+    expect(pushMock).not.toHaveBeenCalled();
+
+    // Verify Enter while focus IS on searchInput navigates to selected result
+    searchInput.focus();
+    fireEvent.keyDown(searchInput, { key: 'Enter' });
+    expect(pushMock).toHaveBeenCalledWith('/documents/rev-enter-1');
+
+    // Reopen and verify aborted fetch settling late cannot clear loading state for a newer query
+    pushMock.mockReset();
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    const dialog2 = await screen.findByRole('dialog');
+    const searchInput2 = within(dialog2).getByPlaceholderText(/ค้นหาเลขที่เอกสาร|ค้นหาเอกสาร/i);
+
+    fireEvent.change(searchInput2, { target: { value: 'first' } });
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.some(([u]) => String(u).includes('q=first'))).toBe(true);
+    });
+
+    fireEvent.change(searchInput2, { target: { value: 'second' } });
+    await waitFor(() => {
+      expect(firstAborted).toBe(true);
+      expect(fetchMock.mock.calls.some(([u]) => String(u).includes('q=second'))).toBe(true);
+    });
+
+    // Simulate late settlement of aborted first request while second request is pending
+    rejectFirst(Object.assign(new Error('Aborted'), { name: 'AbortError' }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    // Loading skeleton must STILL be active for 'second'
+    expect(dialog2.querySelectorAll('.dp-skeleton').length).toBeGreaterThan(0);
   });
 });

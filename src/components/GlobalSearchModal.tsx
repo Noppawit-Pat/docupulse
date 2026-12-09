@@ -56,9 +56,10 @@ export function GlobalSearchModal({ open, onClose, canCreate = false }: GlobalSe
     }
 
     const controller = new AbortController();
+    setLoading(true);
+    setErrorMsg(null);
+
     const timer = window.setTimeout(async () => {
-      setLoading(true);
-      setErrorMsg(null);
       try {
         const params = new URLSearchParams({
           q: trimmed,
@@ -70,7 +71,13 @@ export function GlobalSearchModal({ open, onClose, canCreate = false }: GlobalSe
           cache: 'no-store',
           signal: controller.signal,
         });
+        if (controller.signal.aborted) {
+          return;
+        }
         const data = await res.json();
+        if (controller.signal.aborted) {
+          return;
+        }
         if (!res.ok) {
           setErrorMsg(data?.error ?? 'ไม่สามารถค้นหาเอกสารได้ในขณะนี้');
           setResults([]);
@@ -79,12 +86,14 @@ export function GlobalSearchModal({ open, onClose, canCreate = false }: GlobalSe
           setActiveIndex(0);
         }
       } catch (err) {
-        if ((err as { name?: string })?.name !== 'AbortError') {
+        if (!controller.signal.aborted && (err as { name?: string })?.name !== 'AbortError') {
           setErrorMsg('ไม่สามารถเชื่อมต่อระบบค้นหาเอกสารได้');
           setResults([]);
         }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     }, 180);
 
@@ -94,32 +103,43 @@ export function GlobalSearchModal({ open, onClose, canCreate = false }: GlobalSe
     };
   }, [open, query]);
 
+  const handleKeyDown = (e: React.KeyboardEvent | KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      onClose();
+    } else if (e.key === 'ArrowDown' && results.length > 0) {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev + 1) % results.length);
+    } else if (e.key === 'ArrowUp' && results.length > 0) {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev - 1 + results.length) % results.length);
+    } else if (
+      e.key === 'Enter' &&
+      results.length > 0 &&
+      document.activeElement === inputRef.current
+    ) {
+      const selected = results[activeIndex];
+      if (selected) {
+        e.preventDefault();
+        onClose();
+        router.push(`/documents/${selected.id}`);
+      }
+    }
+  };
+
   useEffect(() => {
     if (!open) {
       return;
     }
-    const onKeyDown = (e: KeyboardEvent) => {
+    const onWindowKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         onClose();
-      } else if (e.key === 'ArrowDown' && results.length > 0) {
-        e.preventDefault();
-        setActiveIndex((prev) => (prev + 1) % results.length);
-      } else if (e.key === 'ArrowUp' && results.length > 0) {
-        e.preventDefault();
-        setActiveIndex((prev) => (prev - 1 + results.length) % results.length);
-      } else if (e.key === 'Enter' && results.length > 0) {
-        const selected = results[activeIndex];
-        if (selected) {
-          e.preventDefault();
-          onClose();
-          router.push(`/documents/${selected.id}`);
-        }
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, results, activeIndex, onClose, router]);
+    window.addEventListener('keydown', onWindowKeyDown);
+    return () => window.removeEventListener('keydown', onWindowKeyDown);
+  }, [open, onClose]);
 
   if (!open) {
     return null;
@@ -136,6 +156,7 @@ export function GlobalSearchModal({ open, onClose, canCreate = false }: GlobalSe
         aria-modal="true"
         aria-label="ค้นหาเอกสารทั่วทั้งระบบ"
         onClick={(e) => e.stopPropagation()}
+        onKeyDown={handleKeyDown}
         className="dp-glass-elevated w-full max-w-2xl overflow-hidden rounded-3xl"
       >
         <div className="flex items-center gap-3 border-b border-[var(--dp-glass-border)] px-4 py-3.5">

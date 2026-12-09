@@ -1441,4 +1441,78 @@ describe('9-state workflow, atomic publish, copy recall, Master List query, and 
     expect(oldRevisionsBody.total).toBe(0);
     expect(oldRevisionsBody.items).toHaveLength(0);
   });
+
+  it('forwards fromDate and toDate Buddhist Era filters on GET /api/documents and rejects invalid dates with 400', async () => {
+    const { admin, editor, viewer } = await setupAndAuthenticateUsers();
+    const db = getDb();
+    const nowIso = new Date().toISOString();
+
+    await db.insert(documentRevisions).values([
+      {
+        id: 'doc-date-oct',
+        docNumber: 'WI-DT-001',
+        title: 'เอกสารเดือนตุลาคม',
+        revisionNo: '00',
+        docType: 'WI',
+        docSubtype: null,
+        category: 'Chemistry',
+        status: 'ACTIVE',
+        recordedById: editor.user.id,
+        recordedByName: editor.user.fullName,
+        recordedAt: nowIso,
+        approvedById: admin.user.id,
+        approvedByName: admin.user.fullName,
+        approvedAt: nowIso,
+        effectiveDate: '2026-10-15',
+        nextReviewDate: '2027-10-15',
+        lastEditedById: editor.user.id,
+        lastEditedByName: editor.user.fullName,
+        lastEditedAt: nowIso,
+      },
+      {
+        id: 'doc-date-dec',
+        docNumber: 'WI-DT-002',
+        title: 'เอกสารเดือนธันวาคม',
+        revisionNo: '00',
+        docType: 'WI',
+        docSubtype: null,
+        category: 'Chemistry',
+        status: 'ACTIVE',
+        recordedById: editor.user.id,
+        recordedByName: editor.user.fullName,
+        recordedAt: nowIso,
+        approvedById: admin.user.id,
+        approvedByName: admin.user.fullName,
+        approvedAt: nowIso,
+        effectiveDate: '2026-12-10',
+        nextReviewDate: '2027-12-10',
+        lastEditedById: editor.user.id,
+        lastEditedByName: editor.user.fullName,
+        lastEditedAt: nowIso,
+      },
+    ]);
+
+    const filteredRes = await documentsGet(
+      new Request(
+        'http://localhost:3000/api/documents?mode=master-list&fromDate=01/12/2569&toDate=31/12/2569',
+        { headers: { cookie: viewer.cookie } }
+      )
+    );
+    expect(filteredRes.status).toBe(200);
+    const filteredBody = (await filteredRes.json()) as {
+      items: Array<{ docNumber: string }>;
+      total: number;
+    };
+    expect(filteredBody.total).toBe(1);
+    expect(filteredBody.items.map((i) => i.docNumber)).toEqual(['WI-DT-002']);
+
+    const invalidRes = await documentsGet(
+      new Request('http://localhost:3000/api/documents?mode=master-list&fromDate=09/12', {
+        headers: { cookie: viewer.cookie },
+      })
+    );
+    expect(invalidRes.status).toBe(400);
+    const invalidBody = (await invalidRes.json()) as { error: string };
+    expect(invalidBody.error).toMatch(/รูปแบบวันที่เริ่มต้นไม่ถูกต้อง/);
+  });
 });

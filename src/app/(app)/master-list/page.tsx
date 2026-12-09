@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { useCurrentUser } from '@/components/AppShell';
 import { useToast } from '@/components/ToastProvider';
-import { formatBuddhistDate } from '@/lib/dates';
+import { formatBuddhistDate, parseBuddhistDateToIso } from '@/lib/dates';
 import { DOC_CATEGORIES, DOC_TYPES, DOC_TYPE_LABELS } from '@/lib/domain';
 
 interface MasterListItem {
@@ -71,9 +71,15 @@ function MasterListContent() {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [exportingPdf, setExportingPdf] = useState(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const canCreate = hasPerm('documents:create');
   const canExportPdf = hasPerm('reports:export_master') || hasPerm('reports:export_all');
+
+  const trimmedFromDate = fromDate.trim();
+  const trimmedToDate = toDate.trim();
+  const isFromDateValid = !trimmedFromDate || parseBuddhistDateToIso(trimmedFromDate) !== null;
+  const isToDateValid = !trimmedToDate || parseBuddhistDateToIso(trimmedToDate) !== null;
 
   const searchQueryKey = searchParams.toString();
 
@@ -88,6 +94,10 @@ function MasterListContent() {
   }, [searchQueryKey]);
 
   const fetchMasterList = useCallback(async () => {
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     setLoading(true);
     setErrorMsg(null);
     try {
@@ -101,34 +111,56 @@ function MasterListContent() {
       if (q.trim()) params.set('q', q.trim());
       if (docType) params.set('docType', docType);
       if (category) params.set('category', category);
-      if (fromDate.trim()) params.set('fromDate', fromDate.trim());
-      if (toDate.trim()) params.set('toDate', toDate.trim());
+      if (trimmedFromDate && parseBuddhistDateToIso(trimmedFromDate) !== null) {
+        params.set('fromDate', trimmedFromDate);
+      }
+      if (trimmedToDate && parseBuddhistDateToIso(trimmedToDate) !== null) {
+        params.set('toDate', trimmedToDate);
+      }
 
       const res = await fetch(`/api/documents?${params.toString()}`, {
         method: 'GET',
         cache: 'no-store',
+        signal: controller.signal,
       });
+      if (controller.signal.aborted) {
+        return;
+      }
       const payload = await res.json().catch(() => null);
+      if (controller.signal.aborted) {
+        return;
+      }
       if (!res.ok || !payload) {
         setErrorMsg(payload?.error ?? 'ไม่สามารถโหลดทะเบียนเอกสารได้ในขณะนี้');
         setData(null);
       } else {
         setData(payload as MasterListResponse);
       }
-    } catch {
+    } catch (err) {
+      if (controller.signal.aborted || (err as { name?: string })?.name === 'AbortError') {
+        return;
+      }
       setErrorMsg('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อโหลดทะเบียนเอกสารได้');
       setData(null);
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
-  }, [page, pageSize, sortBy, sortDir, q, docType, category, fromDate, toDate]);
+  }, [page, pageSize, sortBy, sortDir, q, docType, category, trimmedFromDate, trimmedToDate]);
 
   useEffect(() => {
+    if (!isFromDateValid || !isToDateValid) {
+      return;
+    }
     const timer = window.setTimeout(() => {
       void fetchMasterList();
     }, 120);
-    return () => window.clearTimeout(timer);
-  }, [fetchMasterList]);
+    return () => {
+      window.clearTimeout(timer);
+      abortControllerRef.current?.abort();
+    };
+  }, [fetchMasterList, isFromDateValid, isToDateValid]);
 
   const handleSort = (column: SortKey) => {
     if (sortBy === column) {
@@ -151,6 +183,14 @@ function MasterListContent() {
 
   const handleExportPdf = async () => {
     if (exportingPdf) return;
+    if (!isFromDateValid || !isToDateValid) {
+      showToast({
+        title: 'รูปแบบวันที่ไม่ถูกต้อง',
+        description: 'กรุณาระบุช่วงวันที่ พ.ศ. ให้ครบถ้วน (ตัวอย่าง 09/12/2569)',
+        variant: 'warning',
+      });
+      return;
+    }
     setExportingPdf(true);
     try {
       const params = new URLSearchParams({
@@ -161,8 +201,8 @@ function MasterListContent() {
       if (q.trim()) params.set('q', q.trim());
       if (docType) params.set('docType', docType);
       if (category) params.set('category', category);
-      if (fromDate.trim()) params.set('fromDate', fromDate.trim());
-      if (toDate.trim()) params.set('toDate', toDate.trim());
+      if (trimmedFromDate) params.set('fromDate', trimmedFromDate);
+      if (trimmedToDate) params.set('toDate', trimmedToDate);
 
       const res = await fetch(`/api/reports/pdf?${params.toString()}`, {
         method: 'GET',
@@ -327,33 +367,51 @@ function MasterListContent() {
                 setPage(1);
               }}
               aria-label="วันประกาศใช้ตั้งแต่ (พ.ศ.)"
+              aria-invalid={!isFromDateValid}
               placeholder="ตั้งแต่ (DD/MM/BBBB)"
-              className="dp-input dp-tabular w-full rounded-2xl px-3 py-2 text-xs sm:text-sm"
+              className={`dp-input dp-tabular w-full rounded-2xl px-3 py-2 text-xs sm:text-sm ${
+                !isFromDateValid ? 'border-[#C32B83]' : ''
+              }`}
             />
+            {!isFromDateValid && (
+              <p className="mt-1 px-1 text-[11px] font-medium text-[#C32B83] dark:text-[#F7B7D4]">
+                รูปแบบวันที่ไม่ถูกต้อง (ตัวอย่าง 09/12/2569)
+              </p>
+            )}
           </div>
 
-          <div className="flex items-center gap-2 md:col-span-2">
-            <input
-              type="text"
-              value={toDate}
-              onChange={(e) => {
-                setToDate(e.target.value);
-                setPage(1);
-              }}
-              aria-label="วันประกาศใช้ถึง (พ.ศ.)"
-              placeholder="ถึง (DD/MM/BBBB)"
-              className="dp-input dp-tabular w-full rounded-2xl px-3 py-2 text-xs sm:text-sm"
-            />
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={handleClearFilters}
-                aria-label="ล้างตัวกรองทั้งหมด"
-                title="ล้างตัวกรอง"
-                className="dp-glass-subtle shrink-0 rounded-xl p-2 text-[#C32B83] hover:border-[#C32B83]/50"
-              >
-                <FilterX className="h-4 w-4" />
-              </button>
+          <div className="md:col-span-2">
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={toDate}
+                onChange={(e) => {
+                  setToDate(e.target.value);
+                  setPage(1);
+                }}
+                aria-label="วันประกาศใช้ถึง (พ.ศ.)"
+                aria-invalid={!isToDateValid}
+                placeholder="ถึง (DD/MM/BBBB)"
+                className={`dp-input dp-tabular w-full rounded-2xl px-3 py-2 text-xs sm:text-sm ${
+                  !isToDateValid ? 'border-[#C32B83]' : ''
+                }`}
+              />
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={handleClearFilters}
+                  aria-label="ล้างตัวกรองทั้งหมด"
+                  title="ล้างตัวกรอง"
+                  className="dp-glass-subtle shrink-0 rounded-xl p-2 text-[#C32B83] hover:border-[#C32B83]/50"
+                >
+                  <FilterX className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+            {!isToDateValid && (
+              <p className="mt-1 px-1 text-[11px] font-medium text-[#C32B83] dark:text-[#F7B7D4]">
+                รูปแบบวันที่ไม่ถูกต้อง (ตัวอย่าง 09/12/2569)
+              </p>
             )}
           </div>
         </div>
