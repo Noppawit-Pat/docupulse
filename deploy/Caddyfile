@@ -1,15 +1,20 @@
-# DocuPulse Windows LAN HTTPS Reverse Proxy (Caddy v2)
-# Serves HTTPS on :443 using Caddy's local internal CA (root.crt), redirects HTTP :80 -> HTTPS,
+# DocuPulse Windows LAN HTTPS Reverse Proxy (Caddy v2.10+ Compatible Static Reference)
+# Serves HTTPS using Caddy's local internal CA (root.crt), redirects HTTP :80 -> HTTPS,
 # and forwards all traffic to the local Next.js standalone server on 127.0.0.1:3000.
+#
+# Note: scripts/start-windows-lan.ps1 automatically generates a runtime Caddyfile at
+# <DATA_DIR>\caddy\Caddyfile containing explicit site bindings for localhost, 127.0.0.1,
+# your computer hostname, APP_BASE_URL host, and all detected LAN IPv4 addresses so Caddy
+# issues a static internal SAN certificate for every LAN IP.
+# If launching Caddy manually without start-windows-lan.ps1, add your LAN IP/hostname
+# to the HTTPS site block below (e.g., localhost, 127.0.0.1, 192.168.1.50, docupulse.local).
 
 :80 {
     redir https://{host}{uri} permanent
 }
 
-:443 {
-    tls internal {
-        on_demand
-    }
+localhost, 127.0.0.1 {
+    tls internal
 
     encode zstd gzip
 

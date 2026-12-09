@@ -1,16 +1,19 @@
 #!/usr/bin/env node
 /**
- * Standalone atomic backup CLI for DocuPulse (shared by Windows PowerShell & Synology Docker scripts).
- * Executes SQLite `VACUUM INTO` snapshot, collects encrypted `./data/uploads/*.enc` files,
- * builds `manifest.json` (strictly excluding `.env` and `FILE_ENCRYPTION_KEY`), and writes a `.zip` archive.
+ * Streaming atomic backup CLI for DocuPulse (shared by Windows PowerShell & Synology Docker scripts).
+ * Executes SQLite `VACUUM INTO` snapshot, streams `docupulse.db`, encrypted `./data/uploads/*.enc`,
+ * and `manifest.json` (strictly excluding `.env` and `FILE_ENCRYPTION_KEY`) via `fflate.Zip`
+ * directly to disk (`.tmp` -> rename) or `--stdout` to stay well inside `mem_limit: 384m`.
  */
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { createReadStream, createWriteStream, existsSync } from 'node:fs';
+import { mkdir, readdir, rename, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createClient } from '@libsql/client';
-import { strToU8, zipSync } from 'fflate';
+import { strToU8, Zip, ZipDeflate, ZipPassThrough } from 'fflate';
+
+const READ_CHUNK_BYTES = 64 * 1024;
 
 function parseArgs(argv) {
   const result = {
@@ -35,10 +38,6 @@ function parseArgs(argv) {
   }
 
   return result;
-}
-
-function sha256Hex(buffer) {
-  return createHash('sha256').update(buffer).digest('hex');
 }
 
 function formatBangkokParts(date) {
@@ -72,22 +71,130 @@ function formatBuddhistDateTime(date) {
   return `${p.day}/${p.month}/${buddhistYear} ${p.hour}:${p.minute}`;
 }
 
-async function writeStdoutBytes(buffer) {
+async function openFileWriteStream(filePath) {
+  const stream = createWriteStream(filePath);
   await new Promise((resolve, reject) => {
-    const onError = (err) => {
-      process.stdout.off('error', onError);
+    const onOpen = () => {
+      stream.off('error', onErr);
+      resolve();
+    };
+    const onErr = (err) => {
+      stream.off('open', onOpen);
       reject(err);
     };
-    process.stdout.once('error', onError);
-    process.stdout.write(buffer, (err) => {
-      process.stdout.off('error', onError);
-      if (err) {
-        reject(err);
-      } else {
-        resolve();
-      }
-    });
+    stream.once('open', onOpen);
+    stream.once('error', onErr);
   });
+  return stream;
+}
+
+async function closeFileWriteStream(stream) {
+  if (stream.closed) return;
+  await new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (err) => {
+      if (settled) return;
+      settled = true;
+      stream.off('error', onErr);
+      stream.off('close', onClose);
+      if (err) reject(err);
+      else resolve();
+    };
+    const onErr = (err) => finish(err);
+    const onClose = () => finish();
+    stream.once('error', onErr);
+    stream.once('close', onClose);
+    stream.end();
+  });
+}
+
+function createZipStreamSink(outStream) {
+  let streamError = null;
+  let drainPromise = null;
+  let resolveZipDone;
+  let rejectZipDone;
+
+  const zipDonePromise = new Promise((resolve, reject) => {
+    resolveZipDone = resolve;
+    rejectZipDone = reject;
+  });
+
+  const onOutError = (err) => {
+    streamError = err;
+    rejectZipDone(err);
+  };
+  outStream.on('error', onOutError);
+
+  const waitForDrain = async () => {
+    if (streamError) throw streamError;
+    if (drainPromise) {
+      await drainPromise;
+    }
+    if (streamError) throw streamError;
+  };
+
+  const zip = new Zip((err, chunk, final) => {
+    if (err) {
+      streamError = err;
+      rejectZipDone(err);
+      return;
+    }
+    if (chunk && chunk.byteLength > 0) {
+      const buf = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+      const canContinue = outStream.write(buf);
+      if (!canContinue && !drainPromise) {
+        drainPromise = new Promise((resolve) => {
+          outStream.once('drain', () => {
+            drainPromise = null;
+            resolve();
+          });
+        });
+      }
+    }
+    if (final) {
+      Promise.resolve(drainPromise)
+        .then(() => {
+          if (streamError) rejectZipDone(streamError);
+          else resolveZipDone();
+        })
+        .catch(rejectZipDone);
+    }
+  });
+
+  return {
+    zip,
+    waitForDrain,
+    waitDone: () => zipDonePromise,
+    cleanupListener: () => outStream.off('error', onOutError),
+  };
+}
+
+async function streamFileIntoZip(zip, waitForDrain, zipPath, diskPath, opts) {
+  const entry = opts.compress
+    ? new ZipDeflate(zipPath, { level: 6 })
+    : new ZipPassThrough(zipPath);
+  zip.add(entry);
+
+  const hash = createHash('sha256');
+  let sizeBytes = 0;
+
+  const readStream = createReadStream(diskPath, { highWaterMark: READ_CHUNK_BYTES });
+  for await (const rawChunk of readStream) {
+    const chunk = Buffer.isBuffer(rawChunk) ? rawChunk : Buffer.from(rawChunk);
+    hash.update(chunk);
+    sizeBytes += chunk.length;
+    entry.push(chunk, false);
+    await waitForDrain();
+  }
+
+  entry.push(new Uint8Array(0), true);
+  await waitForDrain();
+
+  return {
+    file: zipPath,
+    sizeBytes,
+    sha256: hash.digest('hex'),
+  };
 }
 
 async function main() {
@@ -112,10 +219,14 @@ async function main() {
     timeout: 5000,
   });
 
+  let tmpZipPath = null;
+  let fileOutStream = null;
+  let sink = null;
+
   try {
     await client.execute('PRAGMA busy_timeout = 5000;');
     await client.execute(`VACUUM INTO '${sqlLiteralPath}';`);
-    const dbBuffer = await readFile(tmpSnapshotPath);
+    client.close();
 
     let encFileNames = [];
     try {
@@ -135,38 +246,60 @@ async function main() {
       }
     }
 
-    const zipEntries = {
-      'docupulse.db': new Uint8Array(dbBuffer),
-    };
+    const now = new Date();
+    const targetPath = opts.stdout
+      ? null
+      : opts.outPath
+        ? path.resolve(opts.outPath)
+        : path.join(backupsDir, `docupulse-backup-${formatBackupFilenameTimestamp(now)}.zip`);
+
+    let outStream;
+    if (opts.stdout) {
+      outStream = process.stdout;
+    } else {
+      await mkdir(path.dirname(targetPath), { recursive: true });
+      tmpZipPath = `${targetPath}.tmp-${randomUUID()}`;
+      fileOutStream = await openFileWriteStream(tmpZipPath);
+      outStream = fileOutStream;
+    }
+
+    sink = createZipStreamSink(outStream);
+
+    const dbMeta = await streamFileIntoZip(
+      sink.zip,
+      sink.waitForDrain,
+      'docupulse.db',
+      tmpSnapshotPath,
+      { compress: true }
+    );
+    await unlink(tmpSnapshotPath).catch(() => {});
 
     const uploadManifestEntries = [];
     for (const fileName of encFileNames) {
-      const fileBytes = await readFile(path.join(uploadsDir, fileName));
-      const zipPath = `uploads/${fileName}`;
-      zipEntries[zipPath] = new Uint8Array(fileBytes);
-      uploadManifestEntries.push({
-        file: zipPath,
-        sizeBytes: fileBytes.length,
-        sha256: sha256Hex(fileBytes),
-      });
+      const entryMeta = await streamFileIntoZip(
+        sink.zip,
+        sink.waitForDrain,
+        `uploads/${fileName}`,
+        path.join(uploadsDir, fileName),
+        { compress: false }
+      );
+      uploadManifestEntries.push(entryMeta);
     }
 
     if (uploadManifestEntries.length === 0) {
-      zipEntries['uploads/'] = new Uint8Array(0);
+      const emptyUploadsDir = new ZipPassThrough('uploads/');
+      sink.zip.add(emptyUploadsDir);
+      emptyUploadsDir.push(new Uint8Array(0), true);
+      await sink.waitForDrain();
     }
 
-    const now = new Date();
     const manifest = {
       app: 'DocuPulse',
       appVersion: '1.0.0',
       schemaVersion: 1,
       createdAt: now.toISOString(),
       createdAtTh: formatBuddhistDateTime(now),
-      database: {
-        file: 'docupulse.db',
-        sizeBytes: dbBuffer.length,
-        sha256: sha256Hex(dbBuffer),
-      },
+      database: dbMeta,
       uploads: uploadManifestEntries,
       totalFiles: 1 + uploadManifestEntries.length,
       excludesSecrets: true,
@@ -174,33 +307,39 @@ async function main() {
         'ชุดสำรองข้อมูลนี้ไม่รวมไฟล์การตั้งค่าความลับและกุญแจเข้ารหัส ผู้ดูแลระบบต้องเก็บรักษาแยกต่างหากอย่างปลอดภัย',
     };
 
-    zipEntries['manifest.json'] = strToU8(JSON.stringify(manifest, null, 2));
+    const manifestEntry = new ZipDeflate('manifest.json', { level: 6 });
+    sink.zip.add(manifestEntry);
+    manifestEntry.push(strToU8(JSON.stringify(manifest, null, 2)), true);
+    await sink.waitForDrain();
 
-    const zipBuffer = Buffer.from(zipSync(zipEntries, { level: 6 }));
+    sink.zip.end();
+    await sink.waitDone();
+    sink.cleanupListener();
 
-    if (opts.stdout) {
-      await writeStdoutBytes(zipBuffer);
-      return;
-    }
-
-    const targetPath = opts.outPath
-      ? path.resolve(opts.outPath)
-      : path.join(backupsDir, `docupulse-backup-${formatBackupFilenameTimestamp(now)}.zip`);
-    await mkdir(path.dirname(targetPath), { recursive: true });
-    const tmpZipPath = `${targetPath}.tmp-${randomUUID()}`;
-    try {
-      await writeFile(tmpZipPath, zipBuffer);
+    if (fileOutStream) {
+      await closeFileWriteStream(fileOutStream);
+      fileOutStream = null;
       await rename(tmpZipPath, targetPath);
-    } catch (err) {
-      await unlink(tmpZipPath).catch(() => {});
-      throw err;
-    }
-
-    if (!opts.outPath) {
-      process.stdout.write(`${targetPath}\n`);
+      tmpZipPath = null;
+      if (!opts.outPath) {
+        process.stdout.write(`${targetPath}\n`);
+      }
     }
   } finally {
-    client.close();
+    if (sink) {
+      sink.cleanupListener();
+    }
+    if (fileOutStream) {
+      fileOutStream.destroy();
+    }
+    if (tmpZipPath) {
+      await unlink(tmpZipPath).catch(() => {});
+    }
+    try {
+      client.close();
+    } catch {
+      // Already closed after VACUUM INTO.
+    }
     await unlink(tmpSnapshotPath).catch(() => {});
   }
 }

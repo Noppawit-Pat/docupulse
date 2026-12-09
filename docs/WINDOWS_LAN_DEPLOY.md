@@ -82,11 +82,12 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start-windows-lan.ps1 -OpenFi
 ```
 
 What `start-windows-lan.ps1` does:
-1. Warns immediately if the app or `DATA_DIR` sits inside a OneDrive folder.
-2. Builds the Next.js standalone production server (`npm run build`) and syncs `.next\static` and `public\` (including offline `IBM Plex Sans Thai` / `Manrope` fonts and `pdf.worker.min.mjs`).
-3. Opens Windows Firewall inbound rule **`DocuPulse HTTPS (TCP 443)`** for Private/Domain networks when `-OpenFirewall` is passed.
-4. Starts `node .next\standalone\server.js` bound strictly to `127.0.0.1:3000` (which triggers `src/instrumentation.ts` auto-migration and 4-role initial seeding) and waits for `/api/health`.
-5. Launches `caddy.exe` using `deploy\Caddyfile` (`:80 → :443` redirect + `:443` `tls internal` + `X-Forwarded-Proto: https`) and prints the host's LAN URLs (e.g., `https://192.168.1.50`).
+1. Validates `.env` exists and fails fast if `SESSION_SECRET` or `FILE_ENCRYPTION_KEY` is missing, placeholder, or not a valid 64-character hex string.
+2. Warns immediately if the app or `DATA_DIR` sits inside a OneDrive folder.
+3. Builds the Next.js standalone production server (`npm run build`) and syncs `.next\static` and `public\` (including offline `IBM Plex Sans Thai` / `Manrope` fonts and `pdf.worker.min.mjs`).
+4. Opens Windows Firewall inbound rule **`DocuPulse HTTPS (TCP 443)`** for Private/Domain networks when `-OpenFirewall` is passed.
+5. Starts `node .next\standalone\server.js` bound strictly to `127.0.0.1:3000` (which triggers `src/instrumentation.ts` auto-migration and 4-role initial seeding) and waits for `/api/health`.
+6. Generates `<DATA_DIR>\caddy\Caddyfile` with explicit static SAN bindings (`localhost`, `127.0.0.1`, computer hostname, `APP_BASE_URL` host, and all detected LAN IPv4 addresses using `tls internal` without `on_demand`, compatible with Caddy v2.10+) and launches `caddy.exe` (`:80 → :443` redirect + `X-Forwarded-Proto: https`). *(See `deploy\Caddyfile` for the static template.)*
 
 ---
 

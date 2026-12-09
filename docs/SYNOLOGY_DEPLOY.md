@@ -22,8 +22,12 @@ mkdir -p /volume1/docker/docupulse/data/db \
          /volume1/docker/docupulse/data/uploads \
          /volume1/docker/docupulse/data/backups \
          /volume1/docker/docupulse/backups
+chown -R 1000:1000 /volume1/docker/docupulse/data
+chmod 700 /volume1/docker/docupulse/data
 cd /volume1/docker/docupulse
 ```
+
+> **Note:** The `docupulse-app` container runs as non-root `USER node` (`1000:1000` in `node:22-alpine`). Setting `chown -R 1000:1000 /volume1/docker/docupulse/data` ensures SQLite WAL writes (`docupulse.db`, `-wal`, `-shm`) and encrypted file writes (`uploads/*.enc`) succeed on first start.
 
 Copy the project files here (or `git pull` on the NAS), then create `.env` from `.env.example`:
 

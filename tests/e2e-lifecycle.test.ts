@@ -1,5 +1,12 @@
 import { execFile } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -493,7 +500,11 @@ describe('full document lifecycle and instrumentation startup', () => {
     expect(rev01.status).toBe('DRAFT');
     expect(rev01.previousRevisionId).toBe(rev00Id);
 
-    const rev01PdfBytes = Buffer.from('%PDF-1.4\n%DocuPulse E2E Rev 01 Updated\n%%EOF\n', 'utf8');
+    const rev01PdfBytes = Buffer.concat([
+      Buffer.from('%PDF-1.4\n%DocuPulse E2E Rev 01 Updated Multi-Chunk\n', 'utf8'),
+      Buffer.alloc(160 * 1024, 0x20),
+      Buffer.from('\n%%EOF\n', 'utf8'),
+    ]);
     const uploadForm1 = new FormData();
     uploadForm1.append(
       'file',
@@ -749,7 +760,7 @@ describe('full document lifecycle and instrumentation startup', () => {
       verifyClient.close();
     }
 
-    // 12. Standalone CLI backup helper (used by Windows & Synology backup scripts) produces matching archive
+    // 12. Streaming CLI backup helper (used by Windows & Synology backup scripts) produces matching archive across >64KB chunks
     const cliZipPath = path.join(dir, 'cli-out.zip');
     await execFileAsync(process.execPath, [
       path.resolve(process.cwd(), 'scripts', 'backup-cli.mjs'),
@@ -766,6 +777,17 @@ describe('full document lifecycle and instrumentation startup', () => {
     const cliManifestText = strFromU8(cliUnzipped['manifest.json']!);
     expect(cliManifestText).not.toContain(E2E_ENCRYPTION_KEY);
     expect(cliManifestText).not.toContain('FILE_ENCRYPTION_KEY');
+    const cliManifest = JSON.parse(cliManifestText) as {
+      database: { sha256: string; sizeBytes: number };
+      uploads: Array<{ file: string; sha256: string; sizeBytes: number }>;
+    };
+    const cliEncBytes = Buffer.from(cliUnzipped[`uploads/${rev01StoredKey}.enc`]!);
+    expect(cliEncBytes.length).toBeGreaterThan(160 * 1024);
+    expect(cliEncBytes.equals(readFileSync(path.join(dir, 'uploads', `${rev01StoredKey}.enc`)))).toBe(
+      true
+    );
+    expect(cliManifest.uploads[0]?.sha256).toBe(sha256Hex(cliEncBytes));
+    expect(cliManifest.database.sha256).toBe(sha256Hex(Buffer.from(cliUnzipped['docupulse.db']!)));
 
     const stdoutResult = await execFileAsync(
       process.execPath,
@@ -780,6 +802,18 @@ describe('full document lifecycle and instrumentation startup', () => {
     const stdoutUnzipped = unzipSync(new Uint8Array(stdoutResult.stdout));
     expect(Object.keys(stdoutUnzipped)).toContain('docupulse.db');
     expect(Object.keys(stdoutUnzipped)).toContain('manifest.json');
+    expect(Object.keys(stdoutUnzipped)).toContain(`uploads/${rev01StoredKey}.enc`);
+    expect(
+      Buffer.from(stdoutUnzipped[`uploads/${rev01StoredKey}.enc`]!).equals(cliEncBytes)
+    ).toBe(true);
+    const stdoutManifest = JSON.parse(strFromU8(stdoutUnzipped['manifest.json']!)) as {
+      database: { sha256: string };
+      uploads: Array<{ file: string; sha256: string }>;
+    };
+    expect(stdoutManifest.database.sha256).toBe(
+      sha256Hex(Buffer.from(stdoutUnzipped['docupulse.db']!))
+    );
+    expect(stdoutManifest.uploads[0]?.sha256).toBe(sha256Hex(cliEncBytes));
   });
 
   it('skips DB initialization in register() when NEXT_RUNTIME is edge', async () => {
@@ -789,5 +823,137 @@ describe('full document lifecycle and instrumentation startup', () => {
 
     await register();
     expect(existsSync(path.join(dir, 'db', 'docupulse.db'))).toBe(false);
+  });
+
+  it('validates deploy/Caddyfile avoids on_demand and PowerShell 5.1 launcher guards & Start-Process quoting work on spaced paths', { timeout: 30000 }, async () => {
+    const staticCaddyfile = readFileSync(
+      path.resolve(process.cwd(), 'deploy', 'Caddyfile'),
+      'utf8'
+    );
+    const staticDirectives = staticCaddyfile
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('#'))
+      .join('\n');
+    expect(staticCaddyfile).not.toContain('on_demand');
+    expect(staticDirectives).toContain('tls internal');
+    expect(staticDirectives).toContain('reverse_proxy 127.0.0.1:3000');
+
+    if (process.platform !== 'win32') {
+      return;
+    }
+
+    const tmpSpaceRoot = path.join(makeTempDir('docupulse ps5 '), 'Doc Management System');
+    const relTargetDir = path.join(tmpSpaceRoot, '.next', 'standalone');
+    mkdirSync(relTargetDir, { recursive: true });
+    const markerFile = path.join(tmpSpaceRoot, 'launched.txt');
+    writeFileSync(
+      path.join(relTargetDir, 'server.js'),
+      `require('fs').writeFileSync(${JSON.stringify(markerFile)}, 'ok:' + process.cwd());`,
+      'utf8'
+    );
+
+    const placeholderEnv = path.join(tmpSpaceRoot, 'placeholder.env');
+    writeFileSync(
+      placeholderEnv,
+      'SESSION_SECRET=replace-with-64-char-random-hex-secret-00000000000000000000000000\nFILE_ENCRYPTION_KEY=invalid-short-key\n',
+      'utf8'
+    );
+
+    const validEnv = path.join(tmpSpaceRoot, 'valid.env');
+    writeFileSync(
+      validEnv,
+      `DATA_DIR=${path.join(tmpSpaceRoot, 'data')}\nSESSION_SECRET=${E2E_SESSION_SECRET}\nFILE_ENCRYPTION_KEY=${E2E_ENCRYPTION_KEY}\nAPP_BASE_URL=https://lab.local\n`,
+      'utf8'
+    );
+
+    const mockBinDir = path.join(tmpSpaceRoot, 'mock-bin');
+    mkdirSync(mockBinDir, { recursive: true });
+    writeFileSync(path.join(mockBinDir, 'caddy.exe'), '', 'utf8');
+
+    // Run PS 5.1 AST + helper + Start-Process check alongside -CheckOnly secret/pre-flight checks in parallel
+    const psChecks = `
+      $ErrorActionPreference = 'Stop'
+      $errs = $null
+      foreach ($f in @('scripts\\start-windows-lan.ps1', 'scripts\\backup-windows.ps1')) {
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f), [ref]$null, [ref]$errs)
+        if ($errs.Count -gt 0) { throw "PS 5.1 parse failed for $f" }
+      }
+      $startAst = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'scripts\\start-windows-lan.ps1'), [ref]$null, [ref]$errs)
+      $fns = $startAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in @('Test-ValidHexSecret','Get-RuntimeSiteHosts','Build-RuntimeCaddyfileContent') }, $true)
+      foreach ($fn in $fns) { Invoke-Expression $fn.Extent.Text }
+      if (Test-ValidHexSecret 'replace-with-64-char-random-hex-secret-00000000000000000000000000') { throw 'Placeholder accepted' }
+      if (Test-ValidHexSecret ('0' * 64)) { throw 'All-zero secret accepted' }
+      if (-not (Test-ValidHexSecret ('a' * 64))) { throw 'Valid 64-hex rejected' }
+      $hosts = Get-RuntimeSiteHosts -LanIps @('192.168.1.50')
+      $caddy = Build-RuntimeCaddyfileContent -SiteHosts $hosts
+      if ($caddy -match 'on_demand') { throw 'Generated Caddyfile must not include on_demand' }
+      if ($caddy -notmatch '192\\.168\\.1\\.50') { throw 'Generated Caddyfile missing LAN IP SAN' }
+      if ($caddy -notmatch 'tls internal') { throw 'Generated Caddyfile missing tls internal' }
+      $p = Start-Process -FilePath (Get-Command node).Source -ArgumentList @('".next\\standalone\\server.js"') -WorkingDirectory ${JSON.stringify(tmpSpaceRoot)} -PassThru -NoNewWindow -Wait
+      if ($p.ExitCode -ne 0) { throw "Start-Process failed with exit code $($p.ExitCode)" }
+    `;
+
+    const [, missingEnvRes, badSecretRes, okRes] = await Promise.all([
+      execFileAsync('powershell.exe', ['-NoProfile', '-Command', psChecks], {
+        cwd: process.cwd(),
+      }),
+      execFileAsync(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-File',
+          path.resolve(process.cwd(), 'scripts', 'start-windows-lan.ps1'),
+          '-CheckOnly',
+          '-EnvPath',
+          path.join(tmpSpaceRoot, 'does-not-exist.env'),
+        ],
+        { cwd: process.cwd() }
+      ).catch((err) => err as { code?: number; stdout?: string; stderr?: string }),
+      execFileAsync(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-File',
+          path.resolve(process.cwd(), 'scripts', 'start-windows-lan.ps1'),
+          '-CheckOnly',
+          '-EnvPath',
+          placeholderEnv,
+        ],
+        { cwd: process.cwd() }
+      ).catch((err) => err as { code?: number; stdout?: string; stderr?: string }),
+      execFileAsync(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-File',
+          path.resolve(process.cwd(), 'scripts', 'start-windows-lan.ps1'),
+          '-CheckOnly',
+          '-EnvPath',
+          validEnv,
+        ],
+        {
+          cwd: process.cwd(),
+          env: {
+            ...process.env,
+            PATH: `${mockBinDir};${process.env.PATH ?? ''}`,
+          },
+        }
+      ),
+    ]);
+
+    expect(existsSync(markerFile)).toBe(true);
+    expect(readFileSync(markerFile, 'utf8')).toBe(`ok:${tmpSpaceRoot}`);
+    expect((missingEnvRes as { code?: number }).code).toBe(1);
+    expect(String((missingEnvRes as { stdout?: string }).stdout)).toContain('[FAIL]');
+    expect((badSecretRes as { code?: number }).code).toBe(1);
+    expect(String((badSecretRes as { stdout?: string }).stdout)).toContain('FILE_ENCRYPTION_KEY');
+    expect(okRes.stdout).toContain('[CheckOnly] Pre-flight check passed.');
+    expect(okRes.stdout).toContain('lab.local');
   });
 });
