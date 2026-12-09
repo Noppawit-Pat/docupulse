@@ -151,6 +151,8 @@ function MasterListContent() {
 
   useEffect(() => {
     if (!isFromDateValid || !isToDateValid) {
+      abortControllerRef.current?.abort();
+      setLoading(false);
       return;
     }
     const timer = window.setTimeout(() => {

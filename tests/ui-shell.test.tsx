@@ -20,11 +20,12 @@ const refreshMock = vi.fn();
 const redirectMock = vi.fn((url: string) => {
   throw new Error(`NEXT_REDIRECT:${url}`);
 });
+let mockSearchParams = new URLSearchParams();
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/master-list',
   useRouter: () => ({ push: pushMock, refresh: refreshMock }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => mockSearchParams,
   redirect: (url: string) => redirectMock(url),
 }));
 
@@ -45,6 +46,7 @@ describe('DocuPulse UI shell: Light default, theme toggle, collapsible sidebar, 
     refreshMock.mockReset();
     redirectMock.mockClear();
     getAuthenticatedUserFromCookiesMock.mockReset();
+    mockSearchParams = new URLSearchParams();
   });
 
   afterEach(() => {
@@ -805,5 +807,123 @@ describe('DocuPulse UI shell: Light default, theme toggle, collapsible sidebar, 
 
     // Loading skeleton must STILL be active for 'second'
     expect(dialog2.querySelectorAll('.dp-skeleton').length).toBeGreaterThan(0);
+  });
+
+  it('MasterListPage does not remain stuck in loading skeleton when opened with invalid URL date or typing partial toDate during an in-flight fetch', async () => {
+    // (a) Invalid URL query param (?fromDate=09/12) clears loading immediately and shows inline hint without skeletons
+    mockSearchParams = new URLSearchParams('fromDate=09/12');
+    const fetchNeverCalled = vi.fn();
+    vi.stubGlobal('fetch', fetchNeverCalled);
+
+    const { container } = render(
+      <ThemeProvider>
+        <ToastProvider>
+          <AppShell
+            user={{
+              id: '1',
+              username: 'viewer',
+              fullName: 'Lab Viewer',
+              role: 'VIEWER',
+              canDownload: false,
+              mustChangePassword: false,
+            }}
+          >
+            <MasterListPage />
+          </AppShell>
+        </ToastProvider>
+      </ThemeProvider>
+    );
+
+    expect(await screen.findByText(/ตัวอย่าง 09\/12\/2569/)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(container.querySelectorAll('.dp-skeleton')).toHaveLength(0);
+    });
+    expect(screen.getByText(/ไม่พบเอกสารในทะเบียนเอกสารควบคุม/)).toBeInTheDocument();
+    expect(fetchNeverCalled).not.toHaveBeenCalled();
+
+    cleanup();
+
+    // (b) Typing partial toDate while an in-flight fromDate fetch is pending aborts fetch, clears loading, and preserves prior table
+    mockSearchParams = new URLSearchParams();
+    let inFlightAborted = false;
+    const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url.includes('fromDate=01%2F12%2F2569')) {
+        return new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            inFlightAborted = true;
+            reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }));
+          });
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({
+          items: [
+            {
+              id: 'doc-prior-1',
+              docNumber: 'WI-PRIOR-001',
+              title: 'เอกสารก่อนกรอกวันที่',
+              revisionNo: '00',
+              docType: 'WI',
+              docTypeLabelTh: 'วิธีปฏิบัติงาน (WI)',
+              docSubtype: null,
+              category: 'Chemistry',
+              status: 'ACTIVE',
+              effectiveDate: '2026-12-01',
+              effectiveDateTh: '01/12/2569',
+              nextReviewDate: '2027-12-01',
+              nextReviewDateTh: '01/12/2570',
+              copyDepartments: [],
+            },
+          ],
+          total: 1,
+          page: 1,
+          pageSize: 20,
+          totalPages: 1,
+        }),
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const view2 = render(
+      <ThemeProvider>
+        <ToastProvider>
+          <AppShell
+            user={{
+              id: '1',
+              username: 'viewer',
+              fullName: 'Lab Viewer',
+              role: 'VIEWER',
+              canDownload: false,
+              mustChangePassword: false,
+            }}
+          >
+            <MasterListPage />
+          </AppShell>
+        </ToastProvider>
+      </ThemeProvider>
+    );
+
+    expect(await screen.findByText('WI-PRIOR-001')).toBeInTheDocument();
+
+    const fromInput = screen.getByLabelText(/วันประกาศใช้ตั้งแต่/i);
+    fireEvent.change(fromInput, { target: { value: '01/12/2569' } });
+
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.some(([u]) => String(u).includes('fromDate=01%2F12%2F2569'))
+      ).toBe(true);
+    });
+    expect(view2.container.querySelectorAll('.dp-skeleton').length).toBeGreaterThan(0);
+
+    // Type partial toDate while fromDate fetch is still pending
+    const toInput = screen.getByLabelText(/วันประกาศใช้ถึง/i);
+    fireEvent.change(toInput, { target: { value: '31/12' } });
+
+    await waitFor(() => {
+      expect(inFlightAborted).toBe(true);
+      expect(view2.container.querySelectorAll('.dp-skeleton')).toHaveLength(0);
+    });
+    expect(screen.getByText('WI-PRIOR-001')).toBeInTheDocument();
   });
 });
