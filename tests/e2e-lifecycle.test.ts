@@ -3,17 +3,19 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { Writable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { createClient } from '@libsql/client';
 import { eq } from 'drizzle-orm';
-import { strFromU8, unzipSync } from 'fflate';
+import { strFromU8, unzipSync, ZipPassThrough } from 'fflate';
 import { PDFDocument } from 'pdf-lib';
 import { afterEach, describe, expect, it } from 'vitest';
 import { POST as backupExportPost } from '../src/app/api/admin/backup/export/route';
@@ -38,6 +40,7 @@ import { GET as reportsGet } from '../src/app/api/reports/route';
 import { closeDb, getDb } from '../src/db';
 import { documentRevisions, users } from '../src/db/schema';
 import { register } from '../src/instrumentation';
+import { createZipStreamSink, runBackup } from '../scripts/backup-cli.mjs';
 import type { AuthUser } from '../src/lib/auth';
 import { sha256Hex } from '../src/lib/crypto';
 import { addYearsIso, toBangkokIsoDate } from '../src/lib/dates';
@@ -955,5 +958,88 @@ describe('full document lifecycle and instrumentation startup', () => {
     expect(String((badSecretRes as { stdout?: string }).stdout)).toContain('FILE_ENCRYPTION_KEY');
     expect(okRes.stdout).toContain('[CheckOnly] Pre-flight check passed.');
     expect(okRes.stdout).toContain('lab.local');
+  });
+
+  it('rejects cleanly without unhandled rejections or hanging under backpressure stream errors and cleans up backup temp files', async () => {
+    const unhandledRejections: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      unhandledRejections.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+
+    try {
+      // 1. Direct createZipStreamSink backpressure + ENOSPC stream error must settle waitForDrain() & waitDone() cleanly
+      const enospcStream = new Writable({
+        highWaterMark: 1,
+        write(_chunk, _encoding, cb) {
+          setTimeout(() => cb(new Error('ENOSPC: no space left on device')), 15);
+        },
+      });
+      const sink1 = createZipStreamSink(enospcStream);
+      const entry1 = new ZipPassThrough('test.bin');
+      sink1.zip.add(entry1);
+      entry1.push(new Uint8Array(64), false);
+
+      await expect(sink1.waitForDrain()).rejects.toThrow('ENOSPC: no space left on device');
+      await expect(sink1.waitDone()).rejects.toThrow('ENOSPC: no space left on device');
+      sink1.cleanupListener();
+
+      // 2. Direct createZipStreamSink backpressure + premature stream close (destroy without error) must not hang
+      const closingStream = new Writable({
+        highWaterMark: 1,
+        write(_chunk, _encoding, _cb) {
+          // Hold callback to keep backpressure active, then destroy stream
+        },
+      });
+      const sink2 = createZipStreamSink(closingStream);
+      const entry2 = new ZipPassThrough('test2.bin');
+      sink2.zip.add(entry2);
+      entry2.push(new Uint8Array(64), false);
+      setTimeout(() => closingStream.destroy(), 15);
+
+      await expect(sink2.waitForDrain()).rejects.toThrow(/closed/i);
+      await expect(sink2.waitDone()).rejects.toThrow(/closed/i);
+      sink2.cleanupListener();
+
+      // 3. End-to-end runBackup against initialized DB + upload file when output stream errors under backpressure
+      const dir = makeTempDir('docupulse-bakerr-');
+      process.env.DATA_DIR = dir;
+      process.env.FILE_ENCRYPTION_KEY = E2E_ENCRYPTION_KEY;
+      process.env.SESSION_SECRET = E2E_SESSION_SECRET;
+      delete process.env.NEXT_RUNTIME;
+      await register();
+
+      writeFileSync(
+        path.join(dir, 'uploads', 'dummy-upload.enc'),
+        Buffer.alloc(128 * 1024, 0xab)
+      );
+
+      let chunkCount = 0;
+      const failingBackupStream = new Writable({
+        highWaterMark: 1,
+        write(_chunk, _encoding, cb) {
+          chunkCount += 1;
+          if (chunkCount === 1) {
+            setTimeout(() => cb(new Error('EPIPE: broken pipe')), 15);
+          } else {
+            cb();
+          }
+        },
+      });
+
+      await expect(runBackup({ dataDir: dir, outStream: failingBackupStream })).rejects.toThrow(
+        'EPIPE: broken pipe'
+      );
+
+      // Give microtask queue a turn to ensure no delayed unhandledRejection events fire
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      expect(unhandledRejections).toHaveLength(0);
+
+      // Zero orphaned tmp-snapshot-*.db or *.tmp-* files remain in backups/
+      const leftoverFiles = readdirSync(path.join(dir, 'backups'));
+      expect(leftoverFiles).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
   });
 });

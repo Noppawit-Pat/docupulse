@@ -6,10 +6,10 @@
  * directly to disk (`.tmp` -> rename) or `--stdout` to stay well inside `mem_limit: 384m`.
  */
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream, createWriteStream, existsSync } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync, realpathSync } from 'node:fs';
 import { mkdir, readdir, rename, unlink } from 'node:fs/promises';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createClient } from '@libsql/client';
 import { strToU8, Zip, ZipDeflate, ZipPassThrough } from 'fflate';
 
@@ -108,9 +108,30 @@ async function closeFileWriteStream(stream) {
   });
 }
 
-function createZipStreamSink(outStream) {
+async function destroyWriteStreamAndWait(stream) {
+  if (!stream || stream.closed) return;
+  await new Promise((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      stream.off('close', done);
+      stream.off('error', done);
+      resolve();
+    };
+    stream.once('close', done);
+    stream.once('error', done);
+    stream.destroy();
+  });
+}
+
+export function createZipStreamSink(outStream) {
   let streamError = null;
+  let zipFinalReceived = false;
+  let zipDoneSettled = false;
   let drainPromise = null;
+  let rejectDrain = null;
+  let drainCleanup = null;
   let resolveZipDone;
   let rejectZipDone;
 
@@ -118,12 +139,45 @@ function createZipStreamSink(outStream) {
     resolveZipDone = resolve;
     rejectZipDone = reject;
   });
+  // Observe rejections eagerly so early stream/zip errors never trigger UnhandledPromiseRejection.
+  zipDonePromise.catch(() => {});
+
+  const clearDrain = () => {
+    if (drainCleanup) {
+      drainCleanup();
+      drainCleanup = null;
+    }
+    drainPromise = null;
+    rejectDrain = null;
+  };
+
+  const failSink = (err) => {
+    const normalized = err instanceof Error ? err : new Error(String(err));
+    if (!streamError) {
+      streamError = normalized;
+    }
+    if (!zipDoneSettled) {
+      zipDoneSettled = true;
+      rejectZipDone(streamError);
+    }
+    if (rejectDrain) {
+      const rej = rejectDrain;
+      clearDrain();
+      rej(streamError);
+    }
+  };
 
   const onOutError = (err) => {
-    streamError = err;
-    rejectZipDone(err);
+    failSink(err);
   };
+  const onOutClose = () => {
+    if (!zipFinalReceived) {
+      failSink(new Error('Output stream closed before backup archive finished'));
+    }
+  };
+
   outStream.on('error', onOutError);
+  outStream.on('close', onOutClose);
 
   const waitForDrain = async () => {
     if (streamError) throw streamError;
@@ -135,29 +189,62 @@ function createZipStreamSink(outStream) {
 
   const zip = new Zip((err, chunk, final) => {
     if (err) {
-      streamError = err;
-      rejectZipDone(err);
+      failSink(err);
+      return;
+    }
+    if (streamError) {
       return;
     }
     if (chunk && chunk.byteLength > 0) {
+      if (outStream.destroyed || outStream.writableEnded) {
+        failSink(new Error('Output stream is closed and cannot accept backup chunks'));
+        return;
+      }
       const buf = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
-      const canContinue = outStream.write(buf);
+      let canContinue;
+      try {
+        canContinue = outStream.write(buf);
+      } catch (writeErr) {
+        failSink(writeErr);
+        return;
+      }
       if (!canContinue && !drainPromise) {
-        drainPromise = new Promise((resolve) => {
-          outStream.once('drain', () => {
-            drainPromise = null;
+        drainPromise = new Promise((resolve, reject) => {
+          rejectDrain = reject;
+          const onDrain = () => {
+            clearDrain();
             resolve();
-          });
+          };
+          const onDrainErr = (drainErr) => {
+            failSink(drainErr);
+          };
+          const onDrainClose = () => {
+            failSink(new Error('Output stream closed while waiting for drain'));
+          };
+          drainCleanup = () => {
+            outStream.off('drain', onDrain);
+            outStream.off('error', onDrainErr);
+            outStream.off('close', onDrainClose);
+          };
+          outStream.once('drain', onDrain);
+          outStream.once('error', onDrainErr);
+          outStream.once('close', onDrainClose);
         });
+        drainPromise.catch(() => {});
       }
     }
     if (final) {
+      zipFinalReceived = true;
       Promise.resolve(drainPromise)
         .then(() => {
-          if (streamError) rejectZipDone(streamError);
-          else resolveZipDone();
+          if (streamError) {
+            failSink(streamError);
+          } else if (!zipDoneSettled) {
+            zipDoneSettled = true;
+            resolveZipDone();
+          }
         })
-        .catch(rejectZipDone);
+        .catch(failSink);
     }
   });
 
@@ -165,7 +252,11 @@ function createZipStreamSink(outStream) {
     zip,
     waitForDrain,
     waitDone: () => zipDonePromise,
-    cleanupListener: () => outStream.off('error', onOutError),
+    cleanupListener: () => {
+      outStream.off('error', onOutError);
+      outStream.off('close', onOutClose);
+      clearDrain();
+    },
   };
 }
 
@@ -197,8 +288,7 @@ async function streamFileIntoZip(zip, waitForDrain, zipPath, diskPath, opts) {
   };
 }
 
-async function main() {
-  const opts = parseArgs(process.argv.slice(2));
+export async function runBackup(opts = {}) {
   const resolvedDir = path.resolve(opts.dataDir ?? process.env.DATA_DIR ?? './data');
   const dbPath = path.join(resolvedDir, 'db', 'docupulse.db');
 
@@ -247,14 +337,17 @@ async function main() {
     }
 
     const now = new Date();
-    const targetPath = opts.stdout
+    const useCustomOutStream = Boolean(opts.outStream);
+    const targetPath = opts.stdout || useCustomOutStream
       ? null
       : opts.outPath
         ? path.resolve(opts.outPath)
         : path.join(backupsDir, `docupulse-backup-${formatBackupFilenameTimestamp(now)}.zip`);
 
     let outStream;
-    if (opts.stdout) {
+    if (useCustomOutStream) {
+      outStream = opts.outStream;
+    } else if (opts.stdout) {
       outStream = process.stdout;
     } else {
       await mkdir(path.dirname(targetPath), { recursive: true });
@@ -325,12 +418,15 @@ async function main() {
         process.stdout.write(`${targetPath}\n`);
       }
     }
+
+    return { targetPath, manifest };
   } finally {
     if (sink) {
       sink.cleanupListener();
     }
     if (fileOutStream) {
-      fileOutStream.destroy();
+      await destroyWriteStreamAndWait(fileOutStream);
+      fileOutStream = null;
     }
     if (tmpZipPath) {
       await unlink(tmpZipPath).catch(() => {});
@@ -344,7 +440,23 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  process.stderr.write(`[backup-cli] ERROR: ${err instanceof Error ? err.message : String(err)}\n`);
-  process.exit(1);
-});
+function isDirectCliExecution() {
+  if (typeof process.argv[1] !== 'string' || !process.argv[1]) {
+    return false;
+  }
+  try {
+    const invoked = realpathSync(path.resolve(process.argv[1]));
+    const current = realpathSync(fileURLToPath(import.meta.url));
+    return invoked === current;
+  } catch {
+    return false;
+  }
+}
+
+if (isDirectCliExecution()) {
+  const opts = parseArgs(process.argv.slice(2));
+  runBackup(opts).catch((err) => {
+    process.stderr.write(`[backup-cli] ERROR: ${err instanceof Error ? err.message : String(err)}\n`);
+    process.exit(1);
+  });
+}
