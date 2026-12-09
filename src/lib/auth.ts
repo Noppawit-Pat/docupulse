@@ -361,25 +361,29 @@ export async function revokeOtherUserSessions(
     .where(and(eq(sessions.userId, userId), ne(sessions.id, keepSessionId)));
 }
 
+export type AuthenticateTokenResult =
+  | { ok: true; user: AuthUser; sessionId: string }
+  | { ok: false; status: number; error: string; code?: string };
+
 /**
- * Validates the DB session, enforces idle/absolute expiry, hydrates live `roles` permissions,
- * and enforces `mustChangePassword`, `roles`, and `permission` checks.
+ * Validates a signed session cookie value against the DB, enforces idle/absolute expiry,
+ * updates `lastActivityAt`, hydrates live `roles` permissions, and evaluates options.
  */
-export async function requireAuth(
-  req: Request,
+export async function authenticateSessionCookieValue(
+  cookieVal: string | null | undefined,
   opts?: RequireAuthOptions
-): Promise<RequireAuthResult | NextResponse> {
-  const cookieVal = extractSessionCookie(req);
+): Promise<AuthenticateTokenResult> {
   if (!cookieVal) {
-    return NextResponse.json({ error: 'กรุณาเข้าสู่ระบบก่อนใช้งาน' }, { status: 401 });
+    return { ok: false, status: 401, error: 'กรุณาเข้าสู่ระบบก่อนใช้งาน' };
   }
 
   const rawToken = verifySignedToken(cookieVal);
   if (!rawToken) {
-    return NextResponse.json(
-      { error: 'เซสชันไม่ถูกต้อง กรุณาเข้าสู่ระบบใหม่อีกครั้ง' },
-      { status: 401 }
-    );
+    return {
+      ok: false,
+      status: 401,
+      error: 'เซสชันไม่ถูกต้อง กรุณาเข้าสู่ระบบใหม่อีกครั้ง',
+    };
   }
 
   await ensureDatabaseReady();
@@ -399,10 +403,11 @@ export async function requireAuth(
     .limit(1);
 
   if (rows.length === 0) {
-    return NextResponse.json(
-      { error: 'เซสชันหมดอายุหรือไม่พบข้อมูลผู้ใช้งาน กรุณาเข้าสู่ระบบใหม่' },
-      { status: 401 }
-    );
+    return {
+      ok: false,
+      status: 401,
+      error: 'เซสชันหมดอายุหรือไม่พบข้อมูลผู้ใช้งาน กรุณาเข้าสู่ระบบใหม่',
+    };
   }
 
   const { session, user, role } = rows[0]!;
@@ -416,28 +421,31 @@ export async function requireAuth(
     (!Number.isNaN(createdAtMs) && nowMs - createdAtMs >= SESSION_MAX_LIFETIME_MS)
   ) {
     await db.delete(sessions).where(eq(sessions.id, session.id));
-    return NextResponse.json(
-      { error: 'เซสชันหมดอายุการใช้งานแล้ว กรุณาเข้าสู่ระบบใหม่อีกครั้ง' },
-      { status: 401 }
-    );
+    return {
+      ok: false,
+      status: 401,
+      error: 'เซสชันหมดอายุการใช้งานแล้ว กรุณาเข้าสู่ระบบใหม่อีกครั้ง',
+    };
   }
 
   const idleMs = getIdleTimeoutMs();
   const lastActivityMs = Date.parse(session.lastActivityAt);
   if (Number.isNaN(lastActivityMs) || nowMs - lastActivityMs >= idleMs) {
     await db.delete(sessions).where(eq(sessions.id, session.id));
-    return NextResponse.json(
-      { error: 'เซสชันหมดอายุเนื่องจากไม่มีการใช้งาน กรุณาเข้าสู่ระบบใหม่อีกครั้ง' },
-      { status: 401 }
-    );
+    return {
+      ok: false,
+      status: 401,
+      error: 'เซสชันหมดอายุเนื่องจากไม่มีการใช้งาน กรุณาเข้าสู่ระบบใหม่อีกครั้ง',
+    };
   }
 
   if (!user.isActive) {
     await db.delete(sessions).where(eq(sessions.id, session.id));
-    return NextResponse.json(
-      { error: 'บัญชีผู้ใช้นี้ถูกระงับการใช้งาน กรุณาติดต่อผู้ดูแลระบบ' },
-      { status: 403 }
-    );
+    return {
+      ok: false,
+      status: 403,
+      error: 'บัญชีผู้ใช้นี้ถูกระงับการใช้งาน กรุณาติดต่อผู้ดูแลระบบ',
+    };
   }
 
   await db
@@ -460,28 +468,59 @@ export async function requireAuth(
   };
 
   if (authUser.mustChangePassword && !opts?.allowMustChangePassword) {
-    return NextResponse.json(
-      {
-        error: 'กรุณาเปลี่ยนรหัสผ่านครั้งแรกก่อนเริ่มใช้งานระบบ',
-        code: 'MUST_CHANGE_PASSWORD',
-      },
-      { status: 403 }
-    );
+    return {
+      ok: false,
+      status: 403,
+      error: 'กรุณาเปลี่ยนรหัสผ่านครั้งแรกก่อนเริ่มใช้งานระบบ',
+      code: 'MUST_CHANGE_PASSWORD',
+    };
   }
 
   if (opts?.roles && opts.roles.length > 0 && !opts.roles.includes(authUser.role)) {
-    return NextResponse.json(
-      { error: 'คุณไม่มีสิทธิ์เข้าถึงส่วนงานนี้' },
-      { status: 403 }
-    );
+    return {
+      ok: false,
+      status: 403,
+      error: 'คุณไม่มีสิทธิ์เข้าถึงส่วนงานนี้',
+    };
   }
 
   if (opts?.permission && !hasPermission(authUser, opts.permission)) {
-    return NextResponse.json(
-      { error: 'คุณไม่มีสิทธิ์ดำเนินการในรายการนี้' },
-      { status: 403 }
-    );
+    return {
+      ok: false,
+      status: 403,
+      error: 'คุณไม่มีสิทธิ์ดำเนินการในรายการนี้',
+    };
   }
 
-  return { user: authUser, sessionId: session.id };
+  return { ok: true, user: authUser, sessionId: session.id };
+}
+
+/**
+ * Validates the DB session, enforces idle/absolute expiry, hydrates live `roles` permissions,
+ * and enforces `mustChangePassword`, `roles`, and `permission` checks.
+ */
+export async function requireAuth(
+  req: Request,
+  opts?: RequireAuthOptions
+): Promise<RequireAuthResult | NextResponse> {
+  const result = await authenticateSessionCookieValue(extractSessionCookie(req), opts);
+  if (!result.ok) {
+    return NextResponse.json(
+      result.code ? { error: result.error, code: result.code } : { error: result.error },
+      { status: result.status }
+    );
+  }
+  return { user: result.user, sessionId: result.sessionId };
+}
+
+/**
+ * Resolves the currently authenticated user from Next.js App Router `cookies()` in Server Components.
+ * Returns `null` when unauthenticated, expired, or inactive.
+ */
+export async function getAuthenticatedUserFromCookies(): Promise<AuthUser | null> {
+  const { cookies } = await import('next/headers');
+  const cookieStore = await cookies();
+  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  const result = await authenticateSessionCookieValue(token, { allowMustChangePassword: true });
+  return result.ok ? result.user : null;
 }

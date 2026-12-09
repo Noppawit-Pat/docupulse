@@ -1,0 +1,262 @@
+@import "tailwindcss";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@font-face {
+  font-family: 'Manrope';
+  src: url('/fonts/Manrope-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Manrope';
+  src: url('/fonts/Manrope-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Manrope';
+  src: url('/fonts/Manrope-SemiBold.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Manrope';
+  src: url('/fonts/Manrope-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Manrope';
+  src: url('/fonts/Manrope-ExtraBold.woff2') format('woff2');
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'IBM Plex Sans Thai';
+  src: url('/fonts/IBMPlexSansThai-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'IBM Plex Sans Thai';
+  src: url('/fonts/IBMPlexSansThai-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'IBM Plex Sans Thai';
+  src: url('/fonts/IBMPlexSansThai-SemiBold.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'IBM Plex Sans Thai';
+  src: url('/fonts/IBMPlexSansThai-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --dp-navy: #142B46;
+  --dp-navy-deep: #0D1F35;
+  --dp-teal: #12A6A0;
+  --dp-teal-deep: #0B8E8E;
+  --dp-pulse: #28C8C8;
+  --dp-magenta: #C32B83;
+  --dp-magenta-soft: #F7B7D4;
+  --dp-blue: #2E6BC6;
+  --dp-slate: #E8EDF2;
+  --dp-canvas-base: #F4F8FF;
+  --dp-white: #FFFFFF;
+
+  --dp-bg-gradient: radial-gradient(circle at 12% 8%, rgba(40, 200, 200, 0.10), transparent 36%),
+    radial-gradient(circle at 88% 12%, rgba(46, 107, 198, 0.08), transparent 34%),
+    radial-gradient(circle at 82% 88%, rgba(195, 43, 131, 0.05), transparent 30%),
+    linear-gradient(148deg, #F4F8FF 0%, #EEF4FA 56%, #E8EFF8 100%);
+
+  --dp-glass-bg: rgba(255, 255, 255, 0.82);
+  --dp-glass-elevated: rgba(255, 255, 255, 0.92);
+  --dp-glass-subtle: rgba(244, 248, 255, 0.72);
+  --dp-glass-border: #DCE5EF;
+  --dp-glass-border-strong: #C6D5E6;
+  --dp-glass-shadow: 0 12px 32px -12px rgba(20, 43, 70, 0.11), 0 1px 2px rgba(20, 43, 70, 0.05);
+
+  --dp-text-primary: #142B46;
+  --dp-text-secondary: #39516E;
+  --dp-text-muted: #5C738D;
+
+  --dp-surface-hover: rgba(18, 166, 160, 0.08);
+  --dp-surface-active: rgba(18, 166, 160, 0.14);
+  --dp-input-bg: rgba(255, 255, 255, 0.90);
+  --dp-input-border: #CEDAE8;
+  --dp-table-header: rgba(232, 237, 242, 0.55);
+  --dp-table-row-hover: rgba(244, 248, 255, 0.85);
+  --dp-backdrop: rgba(13, 31, 53, 0.42);
+  --dp-skeleton-base: rgba(20, 43, 70, 0.07);
+  --dp-skeleton-highlight: rgba(255, 255, 255, 0.65);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --dp-bg-gradient: radial-gradient(circle at 14% 10%, rgba(18, 166, 160, 0.18), transparent 36%),
+    radial-gradient(circle at 86% 16%, rgba(46, 107, 198, 0.16), transparent 36%),
+    radial-gradient(circle at 82% 88%, rgba(195, 43, 131, 0.10), transparent 32%),
+    linear-gradient(155deg, #091728 0%, #0D1F35 50%, #142B46 100%);
+
+  --dp-glass-bg: rgba(20, 43, 70, 0.62);
+  --dp-glass-elevated: rgba(13, 31, 53, 0.88);
+  --dp-glass-subtle: rgba(13, 31, 53, 0.46);
+  --dp-glass-border: rgba(232, 237, 242, 0.14);
+  --dp-glass-border-strong: rgba(232, 237, 242, 0.24);
+  --dp-glass-shadow: 0 20px 44px -16px rgba(0, 0, 0, 0.60), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+
+  --dp-text-primary: #FFFFFF;
+  --dp-text-secondary: #E8EDF2;
+  --dp-text-muted: #9DB2C7;
+
+  --dp-surface-hover: rgba(40, 200, 200, 0.11);
+  --dp-surface-active: rgba(18, 166, 160, 0.22);
+  --dp-input-bg: rgba(9, 23, 40, 0.72);
+  --dp-input-border: rgba(232, 237, 242, 0.20);
+  --dp-table-header: rgba(13, 31, 53, 0.74);
+  --dp-table-row-hover: rgba(40, 200, 200, 0.06);
+  --dp-backdrop: rgba(4, 10, 20, 0.74);
+  --dp-skeleton-base: rgba(232, 237, 242, 0.09);
+  --dp-skeleton-highlight: rgba(232, 237, 242, 0.18);
+}
+
+html,
+body {
+  min-height: 100%;
+  font-family: 'Manrope', 'IBM Plex Sans Thai', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  line-height: 1.4;
+  background: var(--dp-bg-gradient);
+  background-attachment: fixed;
+  color: var(--dp-text-primary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.dp-canvas {
+  min-height: 100vh;
+  background: var(--dp-bg-gradient);
+  background-attachment: fixed;
+  color: var(--dp-text-primary);
+}
+
+.dp-glass {
+  background: var(--dp-glass-bg);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--dp-glass-border);
+  box-shadow: var(--dp-glass-shadow);
+}
+
+.dp-glass-elevated {
+  background: var(--dp-glass-elevated);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid var(--dp-glass-border-strong);
+  box-shadow: var(--dp-glass-shadow);
+}
+
+.dp-glass-subtle {
+  background: var(--dp-glass-subtle);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--dp-glass-border);
+}
+
+.dp-input {
+  background: var(--dp-input-bg);
+  border: 1px solid var(--dp-input-border);
+  color: var(--dp-text-primary);
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.dp-input::placeholder {
+  color: var(--dp-text-muted);
+}
+
+.dp-input:focus {
+  outline: none;
+  border-color: var(--dp-teal);
+  box-shadow: 0 0 0 3px rgba(18, 166, 160, 0.22);
+}
+
+.dp-btn-primary {
+  background: linear-gradient(135deg, #12A6A0 0%, #0B8E8E 100%);
+  color: #FFFFFF;
+  border: 1px solid rgba(40, 200, 200, 0.35);
+  box-shadow: 0 6px 18px -6px rgba(18, 166, 160, 0.45);
+  transition: transform 150ms ease, box-shadow 150ms ease, filter 150ms ease;
+}
+
+.dp-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.04);
+  box-shadow: 0 10px 22px -6px rgba(18, 166, 160, 0.52);
+}
+
+.dp-btn-primary:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+.dp-btn-primary:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+.dp-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes dp-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.dp-skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--dp-skeleton-base) 25%,
+    var(--dp-skeleton-highlight) 50%,
+    var(--dp-skeleton-base) 75%
+  );
+  background-size: 200% 100%;
+  animation: dp-shimmer 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dp-skeleton {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
