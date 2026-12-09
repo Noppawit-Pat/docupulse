@@ -13,7 +13,50 @@ This guide deploys **DocuPulse** (*Quality Document Control System* / ระบ�
 
 ---
 
-## 2. Prepare Directory & `.env` Secrets
+## 2. Quick Pull & Deploy Options (GitHub → Synology)
+
+Choose either **Option A (Git Pull + Build on NAS)** or **Option B (Pull Prebuilt GHCR Image)** — both create `./data` with `chown -R 1000:1000`, validate `.env`, back up any running container before updating, and verify `/api/health`.
+
+> **Port Coexistence Note (Same NAS as `Peak Dashboard`):**
+> `Peak Dashboard` binds `127.0.0.1:3000` by default. If port `3000` is already in use on your Synology NAS, set `APP_PORT=3001` in `.env` (or let `scripts/deploy-synology.sh` auto-detect it on first setup) and point Synology Reverse Proxy to `127.0.0.1:3001`.
+
+### Option A: Git Pull + Auto-Deploy (`scripts/deploy-synology.sh`) — Recommended
+
+First-time setup over SSH on your Synology NAS:
+
+```bash
+mkdir -p /volume1/docker
+cd /volume1/docker
+git clone https://github.com/Noppawit-Pat/docupulse.git docupulse
+cd /volume1/docker/docupulse
+sudo bash ./scripts/deploy-synology.sh
+```
+
+After editing `APP_BASE_URL` (e.g. `https://docs.yourlab.local`) and initial passwords in `.env`, apply and deploy updates anytime with one command:
+
+```bash
+cd /volume1/docker/docupulse
+sudo bash ./scripts/deploy-synology.sh
+```
+
+### Option B: Pull Prebuilt Image from GitHub Container Registry (`docker-compose.ghcr.yml`)
+
+GitHub Actions (`.github/workflows/docker-publish.yml`) builds `ghcr.io/noppawit-pat/docupulse:latest` (`linux/amd64`) automatically on every push to `main` so your Synology NAS does not have to run `npm ci && npm run build`.
+
+1. *(Only if the GitHub repository/package is private)* Sign in once on the Synology NAS using a GitHub Personal Access Token (`read:packages` scope):
+   ```bash
+   echo "<GITHUB_PAT_READ_PACKAGES>" | sudo docker login ghcr.io -u Noppawit-Pat --password-stdin
+   ```
+2. Deploy or update using `--ghcr`:
+   ```bash
+   cd /volume1/docker/docupulse
+   sudo bash ./scripts/deploy-synology.sh --ghcr
+   ```
+   *(Or in **Synology Container Manager UI → Project → Create**, select `/volume1/docker/docupulse/docker-compose.ghcr.yml` after `.env` and `chown -R 1000:1000 ./data` are in place.)*
+
+---
+
+## 3. Manual Directory & `.env` Setup Reference
 
 SSH into your Synology NAS (or use File Station + terminal) and create the persistent data and backup folders:
 
@@ -73,7 +116,7 @@ INITIAL_VIEWER_PASSWORD=<strong_initial_password>
 
 ---
 
-## 3. Configure Synology Reverse Proxy (HTTPS)
+## 4. Configure Synology Reverse Proxy (HTTPS)
 
 1. Open **DSM Control Panel → Login Portal → Advanced → Reverse Proxy → Create**.
 2. Configure:
@@ -86,7 +129,7 @@ INITIAL_VIEWER_PASSWORD=<strong_initial_password>
    - **Destination:**
      - Protocol: `HTTP`
      - Hostname: `127.0.0.1` (matches the `127.0.0.1:${APP_PORT:-3000}:3000` compose binding)
-     - Port: `3000`
+     - Port: `3000` *(or `3001` if `APP_PORT=3001` is set to coexist with `Peak Dashboard`)*
 3. Open the **Custom Header** tab → **Create → WebSocket**, and verify these headers are forwarded:
    - `Upgrade`: `$http_upgrade`
    - `Connection`: `$connection_upgrade`
@@ -97,7 +140,7 @@ INITIAL_VIEWER_PASSWORD=<strong_initial_password>
 
 ---
 
-## 4. Build & Start the Stack
+## 5. Manual Build & Start Reference
 
 From `/volume1/docker/docupulse`:
 
@@ -121,7 +164,7 @@ On first boot, `src/instrumentation.ts` (`register()`) automatically:
 
 ---
 
-## 5. Initial Setup Checklist (In-App)
+## 6. Initial Setup Checklist (In-App)
 
 1. **First Login & Mandatory Password Change (All 4 Seeded Roles):**
    - Open `https://docs.yourlab.local/login`.
@@ -134,7 +177,7 @@ On first boot, `src/instrumentation.ts` (`register()`) automatically:
 
 ---
 
-## 6. Automated Backups & Restore
+## 7. Automated Backups & Restore
 
 ### Daily Backup via DSM Task Scheduler (`02:00`)
 

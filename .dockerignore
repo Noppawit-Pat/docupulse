@@ -6,6 +6,7 @@ data/
 .env.*
 !.env.example
 .git/
+.github/
 .superpowers/
 .worktrees/
 coverage/
