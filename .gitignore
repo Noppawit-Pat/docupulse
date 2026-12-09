@@ -8,3 +8,6 @@ data/
 .worktrees/
 *.zip
 coverage/
+next-env.d.ts
+*.tsbuildinfo
+

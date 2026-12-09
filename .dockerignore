@@ -1,0 +1,12 @@
+node_modules/
+.next/
+out/
+data/
+.env
+.env.*
+!.env.example
+.git/
+.superpowers/
+.worktrees/
+coverage/
+*.zip
