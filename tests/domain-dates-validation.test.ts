@@ -240,6 +240,24 @@ describe('Buddhist Era dates and Thai validation', () => {
     expect(validRole.success).toBe(true);
 
     // roleUpdateSchema
+    const emptyRoleUpdate = roleUpdateSchema.safeParse({});
+    expect(emptyRoleUpdate.success).toBe(false);
+    if (!emptyRoleUpdate.success) {
+      expect(formatZodErrorThai(emptyRoleUpdate.error)).toBe('กรุณาระบุข้อมูลที่ต้องการแก้ไข');
+    }
+
+    const nameOnlyRoleUpdate = roleUpdateSchema.safeParse({ name: 'New Role' });
+    expect(nameOnlyRoleUpdate.success).toBe(true);
+    if (nameOnlyRoleUpdate.success) {
+      expect(nameOnlyRoleUpdate.data.description).toBeUndefined();
+    }
+
+    const clearedDescRoleUpdate = roleUpdateSchema.safeParse({ description: '' });
+    expect(clearedDescRoleUpdate.success).toBe(true);
+    if (clearedDescRoleUpdate.success) {
+      expect(clearedDescRoleUpdate.data.description).toBeNull();
+    }
+
     const emptyPermsRoleUpdate = roleUpdateSchema.safeParse({
       permissions: [],
     });
@@ -250,6 +268,9 @@ describe('Buddhist Era dates and Thai validation', () => {
       permissions: ['documents:view_active', 'audit:view'],
     });
     expect(validRoleUpdate.success).toBe(true);
+    if (validRoleUpdate.success) {
+      expect(validRoleUpdate.data.description).toBeUndefined();
+    }
 
     // controlledCopySchema
     const invalidCopy = controlledCopySchema.safeParse({

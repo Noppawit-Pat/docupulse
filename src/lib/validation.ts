@@ -28,6 +28,15 @@ function optionalTrimmedNullableString() {
     .transform((v) => (v && v.length > 0 ? v : null));
 }
 
+function optionalUpdateNullableString() {
+  return z
+    .string()
+    .trim()
+    .nullable()
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v && v.length > 0 ? v : null));
+}
+
 function buddhistOrIsoDateField(requiredMsg: string, invalidMsg: string) {
   return z
     .string({
@@ -293,7 +302,7 @@ export const roleCreateSchema = z.object({
 export const roleUpdateSchema = z
   .object({
     name: requiredTrimmedString('กรุณาระบุชื่อ Role').optional(),
-    description: optionalTrimmedNullableString(),
+    description: optionalUpdateNullableString(),
     permissions: permissionsArraySchema.optional(),
   })
   .refine(
