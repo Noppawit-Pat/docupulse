@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Download, FileSpreadsheet, FilterX, Printer, Search } from 'lucide-react';
 import { useCurrentUser } from '@/components/AppShell';
+import { BuddhistDateFilterInput } from '@/components/BuddhistDateInput';
 import { useToast } from '@/components/ToastProvider';
 import {
   AccessDeniedCard,
@@ -308,32 +309,31 @@ export default function ReportsPage() {
           )}
 
           <div className="md:col-span-2">
-            <input
-              type="text"
+            <BuddhistDateFilterInput
               value={fromDate}
-              onChange={(e) => {
-                setFromDate(e.target.value);
+              onChange={(next) => {
+                setFromDate(next);
                 setPage(1);
               }}
+              ariaLabel="วันที่ตั้งแต่ (พ.ศ.)"
+              invalid={!isFromValid}
               placeholder="ตั้งแต่ (DD/MM/BBBB)"
-              className={`dp-input dp-tabular w-full rounded-2xl px-3 py-2 text-xs sm:text-sm ${
-                !isFromValid ? 'border-[#C32B83]' : ''
-              }`}
+              align="left"
             />
           </div>
 
           <div className="flex items-center gap-2 md:col-span-2">
-            <input
-              type="text"
+            <BuddhistDateFilterInput
               value={toDate}
-              onChange={(e) => {
-                setToDate(e.target.value);
+              onChange={(next) => {
+                setToDate(next);
                 setPage(1);
               }}
+              ariaLabel="วันที่ถึง (พ.ศ.)"
+              invalid={!isToValid}
               placeholder="ถึง (DD/MM/BBBB)"
-              className={`dp-input dp-tabular w-full rounded-2xl px-3 py-2 text-xs sm:text-sm ${
-                !isToValid ? 'border-[#C32B83]' : ''
-              }`}
+              align="right"
+              className="flex-1"
             />
             {(q || docType || category || status || fromDate || toDate) && (
               <button

@@ -14,6 +14,7 @@ import {
   Search,
 } from 'lucide-react';
 import { useCurrentUser } from '@/components/AppShell';
+import { BuddhistDateFilterInput } from '@/components/BuddhistDateInput';
 import { useToast } from '@/components/ToastProvider';
 import { formatBuddhistDate, parseBuddhistDateToIso } from '@/lib/dates';
 import { DOC_CATEGORIES, DOC_TYPES, DOC_TYPE_LABELS } from '@/lib/domain';
@@ -361,19 +362,16 @@ function MasterListContent() {
           </div>
 
           <div className="md:col-span-2">
-            <input
-              type="text"
+            <BuddhistDateFilterInput
               value={fromDate}
-              onChange={(e) => {
-                setFromDate(e.target.value);
+              onChange={(next) => {
+                setFromDate(next);
                 setPage(1);
               }}
-              aria-label="วันประกาศใช้ตั้งแต่ (พ.ศ.)"
-              aria-invalid={!isFromDateValid}
+              ariaLabel="วันประกาศใช้ตั้งแต่ (พ.ศ.)"
+              invalid={!isFromDateValid}
               placeholder="ตั้งแต่ (DD/MM/BBBB)"
-              className={`dp-input dp-tabular w-full rounded-2xl px-3 py-2 text-xs sm:text-sm ${
-                !isFromDateValid ? 'border-[#C32B83]' : ''
-              }`}
+              align="left"
             />
             {!isFromDateValid && (
               <p className="mt-1 px-1 text-[11px] font-medium text-[#C32B83] dark:text-[#F7B7D4]">
@@ -384,19 +382,17 @@ function MasterListContent() {
 
           <div className="md:col-span-2">
             <div className="flex items-center gap-2">
-              <input
-                type="text"
+              <BuddhistDateFilterInput
                 value={toDate}
-                onChange={(e) => {
-                  setToDate(e.target.value);
+                onChange={(next) => {
+                  setToDate(next);
                   setPage(1);
                 }}
-                aria-label="วันประกาศใช้ถึง (พ.ศ.)"
-                aria-invalid={!isToDateValid}
+                ariaLabel="วันประกาศใช้ถึง (พ.ศ.)"
+                invalid={!isToDateValid}
                 placeholder="ถึง (DD/MM/BBBB)"
-                className={`dp-input dp-tabular w-full rounded-2xl px-3 py-2 text-xs sm:text-sm ${
-                  !isToDateValid ? 'border-[#C32B83]' : ''
-                }`}
+                align="right"
+                className="flex-1"
               />
               {hasActiveFilters && (
                 <button

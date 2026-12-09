@@ -3,7 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell, type AppShellUser } from '../src/components/AppShell';
-import { BuddhistDateInput } from '../src/components/BuddhistDateInput';
+import { BuddhistDateFilterInput, BuddhistDateInput } from '../src/components/BuddhistDateInput';
 import { DocumentForm } from '../src/components/DocumentForm';
 import { DocumentViewer } from '../src/components/DocumentViewer';
 import { ThemeProvider } from '../src/components/ThemeProvider';
@@ -1299,5 +1299,65 @@ describe('Task 10: DocumentViewer, BuddhistDateInput, DocumentForm & QMS Workflo
     expect(detailNav.querySelector('[data-status="ACTIVE"]')).toHaveAttribute('aria-current', 'step');
     expect(within(detailNav).getByText('ยกเลิก')).toBeInTheDocument();
     expect(within(detailNav).getByText('ตีกลับแก้ไข')).toBeInTheDocument();
+  });
+
+  it('BuddhistDateInput and BuddhistDateFilterInput open Thai Buddhist Era calendar popover, select dates, navigate months, trigger Today/Clear, and close on Escape', () => {
+    const onChangeIso = vi.fn();
+    render(
+      <BuddhistDateInput
+        label="วันประกาศใช้"
+        valueIso="2026-12-09"
+        onChangeIso={onChangeIso}
+      />
+    );
+
+    const openBtn = screen.getByRole('button', { name: 'เปิดปฏิทินเลือกวันที่' });
+    fireEvent.click(openBtn);
+
+    const dialog = screen.getByRole('dialog', { name: 'ปฏิทินเลือกวันที่ (พ.ศ.)' });
+    expect(within(dialog).getByLabelText('เลือกเดือน')).toHaveValue('12');
+    expect(within(dialog).getByLabelText('เลือกปี พ.ศ.')).toHaveValue('2026');
+    expect(within(dialog).getByRole('option', { name: 'พ.ศ. 2569' })).toBeInTheDocument();
+
+    // Jump to previous month (Nov 2569) and click day 15 -> 15/11/2569 -> 2026-11-15
+    fireEvent.click(within(dialog).getByRole('button', { name: 'เดือนก่อนหน้า' }));
+    expect(within(dialog).getByLabelText('เลือกเดือน')).toHaveValue('11');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'เลือกวันที่ 15/11/2569' }));
+
+    expect(onChangeIso).toHaveBeenCalledWith('2026-11-15');
+    expect(screen.getByLabelText(/วันประกาศใช้/)).toHaveValue('15/11/2569');
+    expect(screen.queryByRole('dialog', { name: 'ปฏิทินเลือกวันที่ (พ.ศ.)' })).toBeNull();
+
+    // Reopen and test "วันนี้" + Escape close + "ล้างค่า"
+    fireEvent.click(screen.getByRole('button', { name: 'เปิดปฏิทินเลือกวันที่' }));
+    const dialog2 = screen.getByRole('dialog', { name: 'ปฏิทินเลือกวันที่ (พ.ศ.)' });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'ปฏิทินเลือกวันที่ (พ.ศ.)' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'เปิดปฏิทินเลือกวันที่' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'ปฏิทินเลือกวันที่ (พ.ศ.)' })).getByRole('button', { name: 'วันนี้' }));
+    expect(onChangeIso).toHaveBeenCalledWith(expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
+
+    fireEvent.click(screen.getByRole('button', { name: 'เปิดปฏิทินเลือกวันที่' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'ปฏิทินเลือกวันที่ (พ.ศ.)' })).getByRole('button', { name: 'ล้างค่า' }));
+    expect(onChangeIso).toHaveBeenLastCalledWith('');
+
+    cleanup();
+
+    // Verify BuddhistDateFilterInput supports partial typing AND calendar DD/MM/BBBB selection
+    const onFilterChange = vi.fn();
+    render(
+      <BuddhistDateFilterInput
+        value="09/12/2569"
+        onChange={onFilterChange}
+        ariaLabel="ตัวกรองวันที่"
+      />
+    );
+    fireEvent.change(screen.getByLabelText('ตัวกรองวันที่'), { target: { value: '09/12' } });
+    expect(onFilterChange).toHaveBeenCalledWith('09/12');
+
+    fireEvent.click(screen.getByRole('button', { name: 'เปิดปฏิทินเลือกวันที่' }));
+    fireEvent.click(screen.getByRole('button', { name: 'เลือกวันที่ 20/12/2569' }));
+    expect(onFilterChange).toHaveBeenCalledWith('20/12/2569');
   });
 });

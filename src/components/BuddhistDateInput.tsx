@@ -1,8 +1,273 @@
 'use client';
 
-import React, { useEffect, useId, useRef, useState } from 'react';
-import { Calendar } from 'lucide-react';
-import { formatBuddhistDate, parseBuddhistDateToIso } from '@/lib/dates';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
+import { formatBuddhistDate, parseBuddhistDateToIso, todayBangkokIso } from '@/lib/dates';
+
+const THAI_MONTH_NAMES = [
+  'มกราคม',
+  'กุมภาพันธ์',
+  'มีนาคม',
+  'เมษายน',
+  'พฤษภาคม',
+  'มิถุนายน',
+  'กรกฎาคม',
+  'สิงหาคม',
+  'กันยายน',
+  'ตุลาคม',
+  'พฤศจิกายน',
+  'ธันวาคม',
+] as const;
+
+const THAI_WEEKDAYS = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'] as const;
+const BUDDHIST_OFFSET = 543;
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+function parseIsoParts(iso: string): { year: number; month: number; day: number } | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  if (!Number.isInteger(year) || month < 1 || month > 12 || day < 1 || day > 31) {
+    return null;
+  }
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  if (
+    probe.getUTCFullYear() !== year ||
+    probe.getUTCMonth() !== month - 1 ||
+    probe.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return { year, month, day };
+}
+
+function toIsoString(year: number, month: number, day: number): string {
+  return `${String(year).padStart(4, '0')}-${pad2(month)}-${pad2(day)}`;
+}
+
+function daysInUtcMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+interface BuddhistCalendarPopoverProps {
+  selectedIso: string;
+  align?: 'left' | 'right';
+  containerRef: React.RefObject<HTMLDivElement | null>;
+  onSelectIso: (iso: string) => void;
+  onClose: () => void;
+}
+
+function BuddhistCalendarPopover({
+  selectedIso,
+  align = 'left',
+  containerRef,
+  onSelectIso,
+  onClose,
+}: BuddhistCalendarPopoverProps) {
+  const todayIso = useMemo(() => todayBangkokIso(), []);
+  const todayParts = useMemo(
+    () => parseIsoParts(todayIso) ?? { year: 2026, month: 12, day: 9 },
+    [todayIso]
+  );
+
+  const initialAnchor = useMemo(
+    () => parseIsoParts(selectedIso) ?? todayParts,
+    [selectedIso, todayParts]
+  );
+
+  const [viewYear, setViewYear] = useState<number>(initialAnchor.year);
+  const [viewMonth, setViewMonth] = useState<number>(initialAnchor.month);
+
+  useEffect(() => {
+    const nextAnchor = parseIsoParts(selectedIso);
+    if (nextAnchor) {
+      setViewYear(nextAnchor.year);
+      setViewMonth(nextAnchor.month);
+    }
+  }, [selectedIso]);
+
+  useEffect(() => {
+    const handleMouseDown = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        onClose();
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [containerRef, onClose]);
+
+  const yearOptions = useMemo(() => {
+    const minYear = Math.min(todayParts.year - 30, viewYear);
+    const maxYear = Math.max(todayParts.year + 20, viewYear);
+    const list: number[] = [];
+    for (let y = minYear; y <= maxYear; y++) {
+      list.push(y);
+    }
+    return list;
+  }, [todayParts.year, viewYear]);
+
+  const firstWeekday = new Date(Date.UTC(viewYear, viewMonth - 1, 1)).getUTCDay();
+  const totalDays = daysInUtcMonth(viewYear, viewMonth);
+
+  const handlePrevMonth = () => {
+    if (viewMonth === 1) {
+      setViewYear((y) => y - 1);
+      setViewMonth(12);
+    } else {
+      setViewMonth((m) => m - 1);
+    }
+  };
+
+  const handleNextMonth = () => {
+    if (viewMonth === 12) {
+      setViewYear((y) => y + 1);
+      setViewMonth(1);
+    } else {
+      setViewMonth((m) => m + 1);
+    }
+  };
+
+  const handleDaySelect = (iso: string) => {
+    onSelectIso(iso);
+    onClose();
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-label="ปฏิทินเลือกวันที่ (พ.ศ.)"
+      className={`dp-glass-elevated absolute top-full z-50 mt-1.5 w-[288px] rounded-2xl p-3 shadow-xl ${
+        align === 'right' ? 'right-0' : 'left-0'
+      }`}
+    >
+      <div className="flex items-center justify-between gap-1.5">
+        <button
+          type="button"
+          onClick={handlePrevMonth}
+          aria-label="เดือนก่อนหน้า"
+          className="dp-glass-subtle flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#142B46] hover:border-[#12A6A0] hover:text-[#12A6A0] dark:text-[#E8EDF2]"
+        >
+          <ChevronLeft className="h-4 w-4" />
+        </button>
+
+        <div className="flex min-w-0 flex-1 items-center justify-center gap-1">
+          <select
+            aria-label="เลือกเดือน"
+            value={viewMonth}
+            onChange={(e) => setViewMonth(Number(e.target.value))}
+            className="dp-input min-w-0 flex-1 rounded-lg px-1.5 py-1 text-xs font-semibold"
+          >
+            {THAI_MONTH_NAMES.map((name, idx) => (
+              <option key={name} value={idx + 1}>
+                {name}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="เลือกปี พ.ศ."
+            value={viewYear}
+            onChange={(e) => setViewYear(Number(e.target.value))}
+            className="dp-input dp-tabular rounded-lg px-1.5 py-1 text-xs font-semibold"
+          >
+            {yearOptions.map((ceYear) => (
+              <option key={ceYear} value={ceYear}>
+                พ.ศ. {ceYear + BUDDHIST_OFFSET}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleNextMonth}
+          aria-label="เดือนถัดไป"
+          className="dp-glass-subtle flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#142B46] hover:border-[#12A6A0] hover:text-[#12A6A0] dark:text-[#E8EDF2]"
+        >
+          <ChevronRight className="h-4 w-4" />
+        </button>
+      </div>
+
+      <div className="mt-2.5 grid grid-cols-7 gap-1 text-center">
+        {THAI_WEEKDAYS.map((wd) => (
+          <div
+            key={wd}
+            className="py-1 text-[10.5px] font-bold text-[#5C738D] dark:text-[#9DB2C7]"
+          >
+            {wd}
+          </div>
+        ))}
+
+        {Array.from({ length: firstWeekday }).map((_, idx) => (
+          <span key={`empty-${idx}`} aria-hidden="true" className="h-8" />
+        ))}
+
+        {Array.from({ length: totalDays }).map((_, idx) => {
+          const dayNum = idx + 1;
+          const iso = toIsoString(viewYear, viewMonth, dayNum);
+          const beLabel = `${pad2(dayNum)}/${pad2(viewMonth)}/${viewYear + BUDDHIST_OFFSET}`;
+          const isSelected = selectedIso === iso;
+          const isToday = todayIso === iso;
+
+          let cellClass =
+            'text-[#142B46] hover:bg-[#12A6A0]/12 dark:text-[#E8EDF2] dark:hover:bg-[#28C8C8]/15';
+          if (isSelected) {
+            cellClass =
+              'bg-[#12A6A0] font-bold text-white shadow-sm hover:bg-[#0B8E8E] dark:bg-[#12A6A0] dark:text-[#091728] dark:hover:bg-[#28C8C8]';
+          } else if (isToday) {
+            cellClass =
+              'font-bold text-[#0B8E8E] ring-1 ring-[#12A6A0]/65 hover:bg-[#12A6A0]/12 dark:text-[#28C8C8] dark:ring-[#28C8C8]/60';
+          }
+
+          return (
+            <button
+              key={iso}
+              type="button"
+              onClick={() => handleDaySelect(iso)}
+              aria-label={`เลือกวันที่ ${beLabel}`}
+              aria-pressed={isSelected}
+              className={`dp-tabular flex h-8 w-full items-center justify-center rounded-lg text-xs transition ${cellClass}`}
+            >
+              {dayNum}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="mt-2.5 flex items-center justify-between border-t border-[var(--dp-glass-border)] pt-2">
+        <button
+          type="button"
+          onClick={() => handleDaySelect(todayIso)}
+          className="rounded-lg px-2.5 py-1 text-[11.5px] font-semibold text-[#0B8E8E] hover:bg-[#12A6A0]/10 dark:text-[#28C8C8]"
+        >
+          วันนี้
+        </button>
+        <button
+          type="button"
+          onClick={() => handleDaySelect('')}
+          className="rounded-lg px-2.5 py-1 text-[11.5px] font-semibold text-[#5C738D] hover:bg-[#C32B83]/10 hover:text-[#C32B83] dark:text-[#9DB2C7] dark:hover:text-[#F7B7D4]"
+        >
+          ล้างค่า
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export interface BuddhistDateInputProps {
   id?: string;
@@ -15,6 +280,7 @@ export interface BuddhistDateInputProps {
   placeholder?: string;
   error?: string | null;
   helperText?: string;
+  align?: 'left' | 'right';
   className?: string;
 }
 
@@ -29,13 +295,16 @@ export function BuddhistDateInput({
   placeholder = 'DD/MM/BBBB เช่น 09/12/2569',
   error = null,
   helperText,
+  align = 'left',
   className = '',
 }: BuddhistDateInputProps) {
   const autoId = useId();
   const inputId = id ?? autoId;
+  const containerRef = useRef<HTMLDivElement>(null);
 
   const [text, setText] = useState<string>(() => (valueIso ? formatBuddhistDate(valueIso) : ''));
   const [internalError, setInternalError] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
   const lastSyncedIsoRef = useRef<string>(valueIso);
 
   useEffect(() => {
@@ -82,7 +351,15 @@ export function BuddhistDateInput({
     }
   };
 
+  const handleCalendarSelect = (iso: string) => {
+    setInternalError(null);
+    lastSyncedIsoRef.current = iso;
+    setText(iso ? formatBuddhistDate(iso) : '');
+    onChangeIso(iso);
+  };
+
   const activeError = error || internalError;
+  const resolvedSelectedIso = valueIso || parseBuddhistDateToIso(text) || '';
 
   return (
     <div className={className}>
@@ -96,11 +373,21 @@ export function BuddhistDateInput({
         </label>
       )}
 
-      <div className="relative flex items-center">
-        <Calendar
-          aria-hidden="true"
-          className="pointer-events-none absolute left-3.5 h-4 w-4 text-[#12A6A0]"
-        />
+      <div ref={containerRef} className="relative flex items-center">
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => !disabled && setOpen((v) => !v)}
+          aria-label="เปิดปฏิทินเลือกวันที่"
+          aria-expanded={open}
+          title="เลือกจากปฏิทิน"
+          className={`absolute left-2 z-10 flex h-7 w-7 items-center justify-center rounded-lg text-[#12A6A0] transition hover:bg-[#12A6A0]/12 focus:outline-none focus:ring-2 focus:ring-[#12A6A0]/40 ${
+            disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
+          }`}
+        >
+          <Calendar className="h-4 w-4" aria-hidden="true" />
+        </button>
+
         <input
           id={inputId}
           name={name}
@@ -119,6 +406,16 @@ export function BuddhistDateInput({
         <span className="pointer-events-none absolute right-3 rounded-lg bg-[#142B46]/8 px-2 py-0.5 text-[10.5px] font-bold text-[#39516E] dark:bg-white/10 dark:text-[#9DB2C7]">
           พ.ศ.
         </span>
+
+        {open && !disabled && (
+          <BuddhistCalendarPopover
+            selectedIso={resolvedSelectedIso}
+            align={align}
+            containerRef={containerRef}
+            onSelectIso={handleCalendarSelect}
+            onClose={() => setOpen(false)}
+          />
+        )}
       </div>
 
       {activeError ? (
@@ -128,6 +425,75 @@ export function BuddhistDateInput({
       ) : helperText ? (
         <p className="mt-1 px-1 text-[11px] text-[#5C738D] dark:text-[#9DB2C7]">{helperText}</p>
       ) : null}
+    </div>
+  );
+}
+
+export interface BuddhistDateFilterInputProps {
+  value: string;
+  onChange: (nextText: string) => void;
+  placeholder?: string;
+  ariaLabel?: string;
+  invalid?: boolean;
+  disabled?: boolean;
+  align?: 'left' | 'right';
+  className?: string;
+}
+
+export function BuddhistDateFilterInput({
+  value,
+  onChange,
+  placeholder = 'DD/MM/BBBB',
+  ariaLabel,
+  invalid = false,
+  disabled = false,
+  align = 'left',
+  className = '',
+}: BuddhistDateFilterInputProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+
+  const selectedIso = parseBuddhistDateToIso(value) ?? '';
+
+  return (
+    <div ref={containerRef} className={`relative flex items-center ${className}`}>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => !disabled && setOpen((v) => !v)}
+        aria-label="เปิดปฏิทินเลือกวันที่"
+        aria-expanded={open}
+        title="เลือกจากปฏิทิน"
+        className={`absolute left-1.5 z-10 flex h-7 w-7 items-center justify-center rounded-lg text-[#12A6A0] transition hover:bg-[#12A6A0]/12 focus:outline-none focus:ring-2 focus:ring-[#12A6A0]/40 ${
+          disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
+        }`}
+      >
+        <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+      </button>
+
+      <input
+        type="text"
+        inputMode="numeric"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        aria-label={ariaLabel}
+        aria-invalid={invalid}
+        disabled={disabled}
+        className={`dp-input dp-tabular w-full rounded-2xl py-2 pl-9 pr-3 text-xs sm:text-sm ${
+          invalid ? 'border-[#C32B83]' : ''
+        } ${disabled ? 'cursor-not-allowed opacity-65' : ''}`}
+      />
+
+      {open && !disabled && (
+        <BuddhistCalendarPopover
+          selectedIso={selectedIso}
+          align={align}
+          containerRef={containerRef}
+          onSelectIso={(iso) => onChange(iso ? formatBuddhistDate(iso) : '')}
+          onClose={() => setOpen(false)}
+        />
+      )}
     </div>
   );
 }
