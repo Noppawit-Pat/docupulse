@@ -51,6 +51,8 @@ export interface DocumentQueryParams {
   docSubtype?: string;
   category?: string;
   status?: string | string[];
+  fromDate?: string;
+  toDate?: string;
   sortBy?: string;
   sortDir?: 'asc' | 'desc';
   page?: number;
@@ -166,23 +168,14 @@ function parseReminderDays(raw: string | undefined): number[] {
 }
 
 /**
- * Queries `document_revisions` with Master List filtering, role isolation, Buddhist Era partial search,
- * sorting, pagination, and live `DISTINCT departmentOrLocation` aggregation from active `controlled_copies`.
+ * Builds the Drizzle SQL `WHERE` clause for `document_revisions` queries, enforcing active-only
+ * isolation when `canViewNonActive` is `false` and validating Buddhist Era `fromDate`/`toDate` ranges.
  */
-export async function queryDocuments(
+export function buildDocumentWhereClause(
   params: DocumentQueryParams,
-  viewer: DocumentQueryViewer,
-  options?: DocumentQueryOptions
-): Promise<PaginatedDocumentsResult> {
-  await ensureDatabaseReady(options?.dataDir);
-  const db = getDb(options?.dataDir);
-
-  const canViewNonActive = resolveCanViewNonActive(viewer, options?.canViewNonActive);
+  canViewNonActive: boolean
+): SQL | undefined {
   const mode = params.mode ?? 'all';
-  const page = Math.max(1, Math.floor(Number(params.page) || 1));
-  const pageSize = Math.min(100, Math.max(1, Math.floor(Number(params.pageSize) || 20)));
-  const offset = (page - 1) * pageSize;
-
   const conditions: SQL[] = [];
 
   if (mode === 'master-list' || !canViewNonActive) {
@@ -209,6 +202,22 @@ export async function queryDocuments(
   const category = params.category?.trim();
   if (category) {
     conditions.push(eq(documentRevisions.category, category));
+  }
+
+  if (params.fromDate?.trim()) {
+    const fromIso = parseBuddhistDateToIso(params.fromDate);
+    if (!fromIso) {
+      throw new WorkflowError(400, 'รูปแบบวันที่เริ่มต้นไม่ถูกต้อง (ตัวอย่าง 09/12/2569)');
+    }
+    conditions.push(gte(documentRevisions.effectiveDate, fromIso));
+  }
+
+  if (params.toDate?.trim()) {
+    const toIso = parseBuddhistDateToIso(params.toDate);
+    if (!toIso) {
+      throw new WorkflowError(400, 'รูปแบบวันที่สิ้นสุดไม่ถูกต้อง (ตัวอย่าง 09/12/2569)');
+    }
+    conditions.push(lte(documentRevisions.effectiveDate, toIso));
   }
 
   const search = params.q?.trim();
@@ -251,7 +260,27 @@ export async function queryDocuments(
     conditions.push(or(...searchClauses)!);
   }
 
-  const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+  return conditions.length > 0 ? and(...conditions) : undefined;
+}
+
+/**
+ * Queries `document_revisions` with Master List filtering, role isolation, Buddhist Era partial search,
+ * sorting, pagination, and live `DISTINCT departmentOrLocation` aggregation from active `controlled_copies`.
+ */
+export async function queryDocuments(
+  params: DocumentQueryParams,
+  viewer: DocumentQueryViewer,
+  options?: DocumentQueryOptions
+): Promise<PaginatedDocumentsResult> {
+  await ensureDatabaseReady(options?.dataDir);
+  const db = getDb(options?.dataDir);
+
+  const canViewNonActive = resolveCanViewNonActive(viewer, options?.canViewNonActive);
+  const page = Math.max(1, Math.floor(Number(params.page) || 1));
+  const pageSize = Math.min(100, Math.max(1, Math.floor(Number(params.pageSize) || 20)));
+  const offset = (page - 1) * pageSize;
+
+  const whereClause = buildDocumentWhereClause(params, canViewNonActive);
 
   const sortCol = (params.sortBy && SORTABLE_COLUMNS[params.sortBy]) || documentRevisions.effectiveDate;
   const sortOrder = params.sortDir === 'asc' ? asc(sortCol) : desc(sortCol);

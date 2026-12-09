@@ -271,3 +271,72 @@ export function addYearsIso(isoDate: string, years: number): string {
   const clampedDay = Math.min(day, maxDayInMonth);
   return `${targetYear}-${pad2(month)}-${pad2(clampedDay)}`;
 }
+
+/**
+ * Converts an inclusive ISO calendar date span (`YYYY-MM-DD`) in `Asia/Bangkok` (+07:00)
+ * into UTC ISO-8601 boundary timestamps (`startUtc` .. `endUtc`).
+ */
+export function bangkokDayRangeUtc(
+  startIso: string,
+  endIso: string = startIso
+): { startUtc: string; endUtc: string } {
+  return {
+    startUtc: new Date(`${startIso}T00:00:00.000+07:00`).toISOString(),
+    endUtc: new Date(`${endIso}T23:59:59.999+07:00`).toISOString(),
+  };
+}
+
+/**
+ * Resolves a Buddhist Era (`DD/MM/BBBB`, `MM/BBBB`, `BBBB`) or ISO (`YYYY-MM-DD`, `YYYY-MM`, `YYYY`)
+ * date string into an `Asia/Bangkok` UTC timestamp range (`startUtc` .. `endUtc`).
+ */
+export function resolveBangkokDateRange(
+  rawDate: string
+): { startUtc: string; endUtc: string } | null {
+  const trimmed = rawDate.trim();
+  if (!trimmed) {
+    return null;
+  }
+
+  const exactIso = parseBuddhistDateToIso(trimmed);
+  if (exactIso) {
+    return bangkokDayRangeUtc(exactIso, exactIso);
+  }
+
+  const monthYearBe = /^(\d{1,2})\/(\d{4})$/.exec(trimmed);
+  if (monthYearBe) {
+    const month = Number(monthYearBe[1]);
+    const ceYear = Number(monthYearBe[2]) - BUDDHIST_ERA_OFFSET;
+    if (month >= 1 && month <= 12 && ceYear >= MIN_CE_YEAR && ceYear <= MAX_CE_YEAR) {
+      const lastDay = new Date(Date.UTC(ceYear, month, 0)).getUTCDate();
+      return bangkokDayRangeUtc(
+        `${ceYear}-${pad2(month)}-01`,
+        `${ceYear}-${pad2(month)}-${pad2(lastDay)}`
+      );
+    }
+  }
+
+  const isoMonthYear = /^(\d{4})-(\d{2})$/.exec(trimmed);
+  if (isoMonthYear) {
+    const year = Number(isoMonthYear[1]);
+    const month = Number(isoMonthYear[2]);
+    if (year >= MIN_CE_YEAR && year <= MAX_CE_YEAR && month >= 1 && month <= 12) {
+      const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+      return bangkokDayRangeUtc(
+        `${year}-${pad2(month)}-01`,
+        `${year}-${pad2(month)}-${pad2(lastDay)}`
+      );
+    }
+  }
+
+  const yearOnly = /^(\d{4})$/.exec(trimmed);
+  if (yearOnly) {
+    const num = Number(yearOnly[1]);
+    const ceYear = num >= 2300 ? num - BUDDHIST_ERA_OFFSET : num;
+    if (ceYear >= MIN_CE_YEAR && ceYear <= MAX_CE_YEAR) {
+      return bangkokDayRangeUtc(`${ceYear}-01-01`, `${ceYear}-12-31`);
+    }
+  }
+
+  return null;
+}

@@ -26,10 +26,12 @@ import {
 import { writeAuditLogWithDb } from '@/lib/audit';
 import type { AuthUser } from '@/lib/auth';
 import {
+  bangkokDayRangeUtc,
   formatBuddhistDate,
   formatBuddhistDateTime,
   normalizeDateSearchQuery,
   parseBuddhistDateToIso,
+  resolveBangkokDateRange,
 } from '@/lib/dates';
 import { STATUS_LABELS_TH, type WorkflowStatus } from '@/lib/domain';
 import { DESTROYED_DOCUMENT_MESSAGE_TH } from '@/lib/file-vault';
@@ -237,60 +239,6 @@ function escapeLikePattern(term: string): string {
 function likeContains(column: AnyColumn, term: string): SQL {
   const escaped = `%${escapeLikePattern(term)}%`;
   return sql`${column} LIKE ${escaped} ESCAPE '\\'`;
-}
-
-function bangkokDayRangeUtc(startIso: string, endIso: string = startIso): { startUtc: string; endUtc: string } {
-  return {
-    startUtc: new Date(`${startIso}T00:00:00.000+07:00`).toISOString(),
-    endUtc: new Date(`${endIso}T23:59:59.999+07:00`).toISOString(),
-  };
-}
-
-function resolveBangkokDateRange(rawDate: string): { startUtc: string; endUtc: string } | null {
-  const trimmed = rawDate.trim();
-  if (!trimmed) {
-    return null;
-  }
-
-  const exactIso = parseBuddhistDateToIso(trimmed);
-  if (exactIso) {
-    return bangkokDayRangeUtc(exactIso, exactIso);
-  }
-
-  const monthYearBe = /^(\d{1,2})\/(\d{4})$/.exec(trimmed);
-  if (monthYearBe) {
-    const month = Number(monthYearBe[1]);
-    const ceYear = Number(monthYearBe[2]) - 543;
-    if (month >= 1 && month <= 12 && ceYear >= 1800 && ceYear <= 2500) {
-      const lastDay = new Date(Date.UTC(ceYear, month, 0)).getUTCDate();
-      const mm = String(month).padStart(2, '0');
-      const dd = String(lastDay).padStart(2, '0');
-      return bangkokDayRangeUtc(`${ceYear}-${mm}-01`, `${ceYear}-${mm}-${dd}`);
-    }
-  }
-
-  const isoMonthYear = /^(\d{4})-(\d{2})$/.exec(trimmed);
-  if (isoMonthYear) {
-    const year = Number(isoMonthYear[1]);
-    const month = Number(isoMonthYear[2]);
-    if (year >= 1800 && year <= 2500 && month >= 1 && month <= 12) {
-      const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
-      const mm = String(month).padStart(2, '0');
-      const dd = String(lastDay).padStart(2, '0');
-      return bangkokDayRangeUtc(`${year}-${mm}-01`, `${year}-${mm}-${dd}`);
-    }
-  }
-
-  const yearOnly = /^(\d{4})$/.exec(trimmed);
-  if (yearOnly) {
-    const num = Number(yearOnly[1]);
-    const ceYear = num >= 2300 ? num - 543 : num;
-    if (ceYear >= 1800 && ceYear <= 2500) {
-      return bangkokDayRangeUtc(`${ceYear}-01-01`, `${ceYear}-12-31`);
-    }
-  }
-
-  return null;
 }
 
 function toControlledCopyEntry(row: {
