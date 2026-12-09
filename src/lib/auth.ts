@@ -67,6 +67,17 @@ function getIdleTimeoutMs(): number {
 }
 
 /**
+ * Logs an unexpected server-side error without exposing internal details and returns a friendly Thai 500 JSON response.
+ */
+export function internalServerErrorResponse(context: string, err: unknown): NextResponse {
+  console.error(`[DocuPulse] ${context}:`, err);
+  return NextResponse.json(
+    { error: 'เกิดข้อผิดพลาดภายในระบบ กรุณาลองใหม่อีกครั้ง' },
+    { status: 500, headers: { 'Cache-Control': 'no-store' } }
+  );
+}
+
+/**
  * Extracts client IP address from reverse-proxy headers if present.
  */
 export function getRequestIp(req: Request): string | null {

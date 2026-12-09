@@ -6,6 +6,7 @@ import { users } from '@/db/schema';
 import { writeAuditLog } from '@/lib/audit';
 import {
   getRequestIp,
+  internalServerErrorResponse,
   requireAuth,
   revokeOtherUserSessions,
   verifySameOrigin,
@@ -34,77 +35,81 @@ const changePasswordSchema = z
   });
 
 export async function POST(req: Request) {
-  const csrfError = verifySameOrigin(req);
-  if (csrfError) {
-    return csrfError;
-  }
-
-  const auth = await requireAuth(req, { allowMustChangePassword: true });
-  if (auth instanceof NextResponse) {
-    return auth;
-  }
-
-  let rawBody: unknown;
   try {
-    rawBody = await req.json();
-  } catch {
-    return NextResponse.json({ error: 'รูปแบบข้อมูลคำขอไม่ถูกต้อง' }, { status: 400 });
-  }
+    const csrfError = verifySameOrigin(req);
+    if (csrfError) {
+      return csrfError;
+    }
 
-  const parsed = changePasswordSchema.safeParse(rawBody);
-  if (!parsed.success) {
-    return NextResponse.json({ error: formatZodErrorThai(parsed.error) }, { status: 400 });
-  }
+    const auth = await requireAuth(req, { allowMustChangePassword: true });
+    if (auth instanceof NextResponse) {
+      return auth;
+    }
 
-  const { currentPassword, newPassword } = parsed.data;
-  await ensureDatabaseReady();
-  const db = getDb();
+    let rawBody: unknown;
+    try {
+      rawBody = await req.json();
+    } catch {
+      return NextResponse.json({ error: 'รูปแบบข้อมูลคำขอไม่ถูกต้อง' }, { status: 400 });
+    }
 
-  const userRows = await db
-    .select({
-      id: users.id,
-      passwordHash: users.passwordHash,
-    })
-    .from(users)
-    .where(eq(users.id, auth.user.id))
-    .limit(1);
+    const parsed = changePasswordSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return NextResponse.json({ error: formatZodErrorThai(parsed.error) }, { status: 400 });
+    }
 
-  const userRow = userRows[0];
-  if (!userRow || !verifyPassword(currentPassword, userRow.passwordHash)) {
-    return NextResponse.json({ error: 'รหัสผ่านปัจจุบันไม่ถูกต้อง' }, { status: 400 });
-  }
+    const { currentPassword, newPassword } = parsed.data;
+    await ensureDatabaseReady();
+    const db = getDb();
 
-  const nowIso = new Date().toISOString();
-  await db
-    .update(users)
-    .set({
-      passwordHash: hashPassword(newPassword),
-      mustChangePassword: false,
-      updatedAt: nowIso,
-    })
-    .where(eq(users.id, auth.user.id));
+    const userRows = await db
+      .select({
+        id: users.id,
+        passwordHash: users.passwordHash,
+      })
+      .from(users)
+      .where(eq(users.id, auth.user.id))
+      .limit(1);
 
-  await revokeOtherUserSessions(auth.user.id, auth.sessionId);
+    const userRow = userRows[0];
+    if (!userRow || !verifyPassword(currentPassword, userRow.passwordHash)) {
+      return NextResponse.json({ error: 'รหัสผ่านปัจจุบันไม่ถูกต้อง' }, { status: 400 });
+    }
 
-  await writeAuditLog({
-    actorId: auth.user.id,
-    actorName: auth.user.fullName,
-    actorRole: auth.user.role,
-    action: 'PASSWORD_CHANGED',
-    entityType: 'USER',
-    entityId: auth.user.id,
-    summary: `เปลี่ยนรหัสผ่านสำเร็จ: ${auth.user.username}`,
-    ipAddress: getRequestIp(req),
-  });
-
-  return NextResponse.json(
-    {
-      ok: true,
-      user: {
-        ...auth.user,
+    const nowIso = new Date().toISOString();
+    await db
+      .update(users)
+      .set({
+        passwordHash: hashPassword(newPassword),
         mustChangePassword: false,
+        updatedAt: nowIso,
+      })
+      .where(eq(users.id, auth.user.id));
+
+    await revokeOtherUserSessions(auth.user.id, auth.sessionId);
+
+    await writeAuditLog({
+      actorId: auth.user.id,
+      actorName: auth.user.fullName,
+      actorRole: auth.user.role,
+      action: 'PASSWORD_CHANGED',
+      entityType: 'USER',
+      entityId: auth.user.id,
+      summary: `เปลี่ยนรหัสผ่านสำเร็จ: ${auth.user.username}`,
+      ipAddress: getRequestIp(req),
+    });
+
+    return NextResponse.json(
+      {
+        ok: true,
+        user: {
+          ...auth.user,
+          mustChangePassword: false,
+        },
       },
-    },
-    { status: 200, headers: { 'Cache-Control': 'no-store' } }
-  );
+      { status: 200, headers: { 'Cache-Control': 'no-store' } }
+    );
+  } catch (err) {
+    return internalServerErrorResponse('POST /api/auth/change-password error', err);
+  }
 }

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { eq } from 'drizzle-orm';
@@ -611,5 +611,104 @@ describe('4-role seeding, crypto, session security, dynamic RBAC, and audit logg
     const [viewerAfter] = await db.select().from(users).where(eq(users.username, 'viewer'));
     expect(viewerAfter?.failedLoginAttempts).toBe(0);
     expect(viewerAfter?.lockedUntil).toBeNull();
+  });
+
+  it('serializes concurrent failed login bursts inside a transaction and locks at 5 attempts', async () => {
+    const dir = makeTempDir();
+    process.env.DATA_DIR = dir;
+    process.env.SESSION_SECRET =
+      '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+    await ensureDatabaseReady(dir);
+    await seedInitialUsersIfEmpty(dir);
+
+    const db = getDb(dir);
+
+    const burstResponses = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        loginPost(
+          new Request('http://localhost:3000/api/auth/login', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', origin: 'http://localhost:3000' },
+            body: JSON.stringify({ username: 'viewer', password: 'wrong-password' }),
+          })
+        )
+      )
+    );
+
+    const statuses = burstResponses.map((res) => res.status).sort((a, b) => a - b);
+    expect(statuses).toEqual([401, 401, 401, 401, 423]);
+
+    const [viewerRow] = await db.select().from(users).where(eq(users.username, 'viewer'));
+    expect(viewerRow?.failedLoginAttempts).toBe(5);
+    expect(viewerRow?.lockedUntil).not.toBeNull();
+
+    const followUpValid = await loginPost(
+      new Request('http://localhost:3000/api/auth/login', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: 'http://localhost:3000' },
+        body: JSON.stringify({ username: 'viewer', password: 'ChangeMe123!' }),
+      })
+    );
+    expect(followUpValid.status).toBe(423);
+  });
+
+  it('returns plain Thai 500 JSON without leaking internal details when auth routes encounter unexpected errors', async () => {
+    const dir = makeTempDir();
+    process.env.DATA_DIR = dir;
+    process.env.SESSION_SECRET =
+      '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+    await ensureDatabaseReady(dir);
+    await seedInitialUsersIfEmpty(dir);
+
+    // Obtain a valid signed session cookie before pointing DATA_DIR to an unusable path
+    const loginRes = await loginPost(
+      new Request('http://localhost:3000/api/auth/login', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: 'http://localhost:3000' },
+        body: JSON.stringify({ username: 'admin', password: 'ChangeMe123!' }),
+      })
+    );
+    expect(loginRes.status).toBe(200);
+    const cookie = loginRes.headers.get('set-cookie')!;
+
+    const blockingFile = path.join(dir, 'not-a-directory');
+    writeFileSync(blockingFile, 'occupied');
+    process.env.DATA_DIR = blockingFile;
+
+    const routes: Array<Promise<Response>> = [
+      loginPost(
+        new Request('http://localhost:3000/api/auth/login', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', origin: 'http://localhost:3000' },
+          body: JSON.stringify({ username: 'admin', password: 'ChangeMe123!' }),
+        })
+      ),
+      meGet(new Request('http://localhost:3000/api/auth/me', { headers: { cookie } })),
+      logoutPost(
+        new Request('http://localhost:3000/api/auth/logout', {
+          method: 'POST',
+          headers: { cookie, origin: 'http://localhost:3000' },
+        })
+      ),
+      changePwdPost(
+        new Request('http://localhost:3000/api/auth/change-password', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', cookie, origin: 'http://localhost:3000' },
+          body: JSON.stringify({
+            currentPassword: 'ChangeMe123!',
+            newPassword: 'NewStrongPassword#2026',
+          }),
+        })
+      ),
+    ];
+
+    const responses = await Promise.all(routes);
+    for (const res of responses) {
+      expect(res.status).toBe(500);
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      const body = (await res.json()) as { error: string };
+      expect(body.error).toBe('เกิดข้อผิดพลาดภายในระบบ กรุณาลองใหม่อีกครั้ง');
+      expect(body.error).not.toMatch(/SQL|EEXIST|ENOTDIR|Error:|stack/i);
+    }
   });
 });
