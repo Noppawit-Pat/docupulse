@@ -294,12 +294,16 @@ async function streamFileIntoZip(
   const readStream = createReadStream(/*turbopackIgnore: true*/ diskPath, {
     highWaterMark: READ_CHUNK_BYTES,
   });
-  for await (const rawChunk of readStream) {
-    const chunk = Buffer.isBuffer(rawChunk) ? rawChunk : Buffer.from(rawChunk);
-    hash.update(chunk);
-    sizeBytes += chunk.length;
-    entry.push(chunk, false);
-    await waitForDrain();
+  try {
+    for await (const rawChunk of readStream) {
+      const chunk = Buffer.isBuffer(rawChunk) ? rawChunk : Buffer.from(rawChunk);
+      hash.update(chunk);
+      sizeBytes += chunk.length;
+      entry.push(chunk, false);
+      await waitForDrain();
+    }
+  } finally {
+    await destroyReadStreamAndWait(readStream);
   }
 
   entry.push(new Uint8Array(0), true);
@@ -452,6 +456,7 @@ export async function createAtomicBackupStream(dataDir?: string): Promise<Backup
   });
   const iterator = readStream[Symbol.asyncIterator]();
   let cleaned = false;
+  let cancelled = false;
 
   const cleanup = async (): Promise<void> => {
     if (cleaned) return;
@@ -462,21 +467,28 @@ export async function createAtomicBackupStream(dataDir?: string): Promise<Backup
 
   const stream = new ReadableStream<Uint8Array>({
     async pull(controller) {
+      if (cancelled) return;
       try {
         const { value, done } = await iterator.next();
+        if (cancelled) return;
         if (done) {
           await cleanup();
-          controller.close();
+          if (!cancelled) {
+            controller.close();
+          }
           return;
         }
         const buf = Buffer.isBuffer(value) ? value : Buffer.from(value);
         controller.enqueue(new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength));
       } catch (err) {
         await cleanup();
-        controller.error(err);
+        if (!cancelled) {
+          controller.error(err);
+        }
       }
     },
     async cancel() {
+      cancelled = true;
       if (iterator.return) {
         await iterator.return().catch(() => {});
       }

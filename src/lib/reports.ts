@@ -321,7 +321,6 @@ async function fetchDocumentsForReport(
   let totalPages = 1;
 
   while (currentPage <= totalPages && allItems.length < maxRows) {
-    const chunkSize = Math.min(100, Math.max(1, maxRows - allItems.length));
     const chunk = await queryDocuments(
       {
         mode,
@@ -335,7 +334,7 @@ async function fetchDocumentsForReport(
         sortBy: filters.sortBy,
         sortDir: filters.sortDir,
         page: currentPage,
-        pageSize: chunkSize,
+        pageSize: 100,
       },
       actor,
       {

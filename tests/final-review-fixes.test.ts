@@ -6,8 +6,11 @@ import { promisify } from 'node:util';
 import { eq } from 'drizzle-orm';
 import { strFromU8, unzipSync } from 'fflate';
 import { PDFDocument } from 'pdf-lib';
+import { NextRequest } from 'next/server';
+import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import nextConfig from '../next.config';
+import { config as proxyConfig, proxy } from '../src/proxy';
 import { GET as rolesGet, POST as rolesPost } from '../src/app/api/admin/roles/route';
 import { DELETE as roleDelete, PATCH as rolePatch } from '../src/app/api/admin/roles/[code]/route';
 import { POST as roleResetPost } from '../src/app/api/admin/roles/[code]/reset/route';
@@ -124,30 +127,91 @@ describe('Final review fixes: security headers, streaming backup, auth/validatio
     else process.env.NEXT_PHASE = originalEnv.NEXT_PHASE;
   });
 
-  it('Critical #1: configures global CSP (no unsafe-inline in script-src), X-Frame-Options: DENY, Referrer-Policy, nosniff, external theme-init.js, and Caddy headers', async () => {
+  it('Critical #1: configures per-request nonce CSP in src/proxy.ts, global security headers & API CSP in next.config.ts, external theme-init.js, and Caddy headers', async () => {
     expect(typeof nextConfig.headers).toBe('function');
     const headerRules = await nextConfig.headers!();
-    expect(headerRules.length).toBeGreaterThanOrEqual(1);
+    expect(headerRules.length).toBeGreaterThanOrEqual(2);
+
     const globalRule = headerRules.find((r) => r.source === '/(.*)');
     expect(globalRule).toBeDefined();
+    const globalHeaderMap = new Map(globalRule!.headers.map((h) => [h.key, h.value]));
+    expect(globalHeaderMap.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(globalHeaderMap.get('X-Frame-Options')).toBe('DENY');
+    expect(globalHeaderMap.get('Referrer-Policy')).toBe('same-origin');
+    expect(globalHeaderMap.has('Content-Security-Policy')).toBe(false);
 
-    const headerMap = new Map(globalRule!.headers.map((h) => [h.key, h.value]));
-    expect(headerMap.get('X-Content-Type-Options')).toBe('nosniff');
-    expect(headerMap.get('X-Frame-Options')).toBe('DENY');
-    expect(headerMap.get('Referrer-Policy')).toBe('same-origin');
+    const apiRule = headerRules.find((r) => r.source === '/api/:path*');
+    expect(apiRule).toBeDefined();
+    const apiHeaderMap = new Map(apiRule!.headers.map((h) => [h.key, h.value]));
+    expect(apiHeaderMap.get('Content-Security-Policy')).toBe(
+      "default-src 'none'; frame-ancestors 'none'"
+    );
 
-    const csp = headerMap.get('Content-Security-Policy') ?? '';
-    expect(csp).toContain("default-src 'self'");
-    expect(csp).toContain("script-src 'self' 'wasm-unsafe-eval'");
-    expect(csp).toContain("worker-src 'self' blob:");
-    expect(csp).toContain("frame-ancestors 'none'");
-    expect(csp).toContain("object-src 'none'");
-    const scriptSrcDirective = csp
+    // Verify src/proxy.ts generates unique per-request nonces, strict script-src, and forwards x-nonce
+    const req1 = new NextRequest('http://127.0.0.1:3000/login');
+    const req2 = new NextRequest('http://127.0.0.1:3000/login');
+    const res1 = proxy(req1);
+    const res2 = proxy(req2);
+
+    const csp1 = res1.headers.get('Content-Security-Policy') ?? '';
+    const csp2 = res2.headers.get('Content-Security-Policy') ?? '';
+    expect(csp1).toContain("default-src 'self'");
+    expect(csp1).toContain("worker-src 'self' blob:");
+    expect(csp1).toContain("frame-ancestors 'none'");
+    expect(csp1).toContain("object-src 'none'");
+    expect(csp1).toContain("base-uri 'self'");
+    expect(csp1).toContain("form-action 'self'");
+
+    const nonceMatch1 = csp1.match(/'nonce-([^']+)'/);
+    const nonceMatch2 = csp2.match(/'nonce-([^']+)'/);
+    expect(nonceMatch1?.[1]).toBeTruthy();
+    expect(nonceMatch2?.[1]).toBeTruthy();
+    expect(nonceMatch1![1]).not.toBe(nonceMatch2![1]);
+    const nonce1 = nonceMatch1![1]!;
+
+    const scriptSrcDirective = csp1
       .split(';')
       .map((s) => s.trim())
       .find((s) => s.startsWith('script-src'));
-    expect(scriptSrcDirective).toBeDefined();
+    expect(scriptSrcDirective).toBe(
+      `script-src 'self' 'nonce-${nonce1}' 'wasm-unsafe-eval'`
+    );
     expect(scriptSrcDirective).not.toContain("'unsafe-inline'");
+
+    expect(res1.headers.get('x-middleware-request-x-nonce')).toBe(nonce1);
+    expect(res1.headers.get('x-middleware-request-content-security-policy')).toBe(csp1);
+
+    // Verify matcher runs on HTML pages and skips API/static assets/prefetches
+    expect(
+      unstable_doesMiddlewareMatch({ config: proxyConfig, nextConfig, url: '/login' })
+    ).toBe(true);
+    expect(
+      unstable_doesMiddlewareMatch({ config: proxyConfig, nextConfig, url: '/api/health' })
+    ).toBe(false);
+    expect(
+      unstable_doesMiddlewareMatch({ config: proxyConfig, nextConfig, url: '/_next/static/chunks/app.js' })
+    ).toBe(false);
+    expect(
+      unstable_doesMiddlewareMatch({ config: proxyConfig, nextConfig, url: '/theme-init.js' })
+    ).toBe(false);
+    expect(
+      unstable_doesMiddlewareMatch({ config: proxyConfig, nextConfig, url: '/pdf.worker.min.mjs' })
+    ).toBe(false);
+    expect(
+      unstable_doesMiddlewareMatch({
+        config: proxyConfig,
+        nextConfig,
+        url: '/fonts/IBMPlexSansThai-Regular.woff2',
+      })
+    ).toBe(false);
+    expect(
+      unstable_doesMiddlewareMatch({
+        config: proxyConfig,
+        nextConfig,
+        url: '/login',
+        headers: { 'next-router-prefetch': '1' },
+      })
+    ).toBe(false);
 
     const layoutSrc = readFileSync(path.resolve(process.cwd(), 'src/app/layout.tsx'), 'utf8');
     expect(layoutSrc).toContain('src="/theme-init.js"');
@@ -210,6 +274,18 @@ describe('Final review fixes: security headers, streaming backup, auth/validatio
     const firstChunk = await reader.read();
     expect(firstChunk.done).toBe(false);
     await reader.cancel('client aborted download');
+    expect(readdirSync(path.join(dir, 'backups')).filter((f) => f.includes('tmp'))).toHaveLength(0);
+
+    // 3. Concurrent cancel() while pull() is active/mid-read causes zero unhandled errors and cleans up temp files
+    writeFileSync(
+      path.join(dir, 'uploads', 'large-payload.enc'),
+      Buffer.alloc(512 * 1024, 0xab)
+    );
+    const concurrentStreamResult = await createAtomicBackupStream(dir);
+    const concurrentReader = concurrentStreamResult.stream.getReader();
+    const pendingPull = concurrentReader.read();
+    await expect(concurrentReader.cancel('concurrent client abort')).resolves.toBeUndefined();
+    await expect(pendingPull).resolves.toBeDefined();
     expect(readdirSync(path.join(dir, 'backups')).filter((f) => f.includes('tmp'))).toHaveLength(0);
   });
 
@@ -553,6 +629,78 @@ describe('Final review fixes: security headers, streaming backup, auth/validatio
     const routePdfBuf = new Uint8Array(await pdfRes.arrayBuffer());
     expect(Buffer.from(routePdfBuf.subarray(0, 5)).toString('ascii')).toBe('%PDF-');
     vi.doUnmock('../src/lib/reports');
+  });
+
+  it('Re-review #2: chunked export pagination with 160 rows and maxExportRows=150 returns 150 distinct sequential rows with zero overlap', async () => {
+    const { db, adminUser } = await setupDbAndAdmin();
+    const nowIso = '2026-12-09T08:00:00.000Z';
+
+    const rowsToInsert = Array.from({ length: 160 }, (_, idx) => {
+      const seq = String(idx + 1).padStart(3, '0');
+      return {
+        id: `page-doc-${seq}`,
+        docNumber: `QM-PG-${seq}`,
+        title: `เอกสารทดสอบแบ่งหน้า ${seq}`,
+        revisionNo: '00',
+        docType: 'QM',
+        docSubtype: null,
+        category: 'Management',
+        status: 'ACTIVE',
+        recordedById: adminUser.id,
+        recordedByName: adminUser.fullName,
+        recordedAt: nowIso,
+        effectiveDate: '2026-12-09',
+        nextReviewDate: '2027-12-09',
+        lastEditedById: adminUser.id,
+        lastEditedByName: adminUser.fullName,
+        lastEditedAt: nowIso,
+      };
+    });
+    await db.insert(documentRevisions).values(rowsToInsert);
+
+    const fullUser = {
+      ...adminUser,
+      permissions: adminUser.permissions as import('../src/lib/domain').PermissionCode[],
+    };
+
+    const report = await getReportData(
+      'master-list',
+      { sortBy: 'docNumber', sortDir: 'asc' },
+      fullUser,
+      { exportAll: true, maxExportRows: 150 }
+    );
+
+    expect(report.kind).toBe('master-list');
+    if (report.kind !== 'master-list') throw new Error('Unexpected report kind');
+
+    expect(report.totalRows).toBe(160);
+    expect(report.exportedRows).toBe(150);
+    expect(report.truncated).toBe(true);
+    expect(report.items).toHaveLength(150);
+
+    const ids = report.items.map((item) => item.id);
+    const docNumbers = report.items.map((item) => item.docNumber);
+    expect(new Set(ids).size).toBe(150);
+    expect(new Set(docNumbers).size).toBe(150);
+    expect(docNumbers[0]).toBe('QM-PG-001');
+    expect(docNumbers[99]).toBe('QM-PG-100');
+    expect(docNumbers[100]).toBe('QM-PG-101');
+    expect(docNumbers[149]).toBe('QM-PG-150');
+
+    // Also verify PDF banner safely accommodates long filter subtitle + truncation warning without throwing
+    const longFilterSubtitle = [
+      'ประเภท: QM  |  หมวดหมู่: Management  |  สถานะ: ACTIVE  |  ช่วงวันที่: 01/01/2569 ถึง 09/12/2569  |  คำค้นหา: "เอกสารคุณภาพสำหรับการตรวจประเมินมาตรฐานห้องปฏิบัติการทางการแพทย์ ISO 15189"',
+      'แสดงข้อมูล 150 จากทั้งหมด 160 รายการ (กรุณาระบุตัวกรองเพื่อดูครบทุกแถว)',
+    ].join('\n');
+    const pdfBytes = await generateThaiReportPdf(
+      report.title,
+      report.headers,
+      report.rows.slice(0, 5),
+      { generatedBy: report.generatedBy, generatedAtTh: report.generatedAtTh },
+      { subtitle: longFilterSubtitle, orientation: 'portrait' }
+    );
+    const loadedPdf = await PDFDocument.load(pdfBytes);
+    expect(loadedPdf.getPageCount()).toBe(1);
   });
 
   it('Important #6: rejects unset, short, all-zero, or placeholder SESSION_SECRET in production while allowing build phase', () => {

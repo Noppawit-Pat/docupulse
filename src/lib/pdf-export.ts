@@ -484,20 +484,41 @@ function drawPageBanner(
 
   let cursorY = bannerY - ACCENT_BAR_HEIGHT - HEADER_GAP;
   if (subtitle?.trim()) {
-    const subLines = wrapThaiText(
-      subtitle.trim(),
-      fonts.regular.fkFont,
-      8.5,
-      pageWidth - MARGIN_X * 2
-    );
-    for (const subLine of subLines.slice(0, 4)) {
-      const isTruncationLine = subLine.startsWith('แสดงข้อมูล ');
+    const maxSubWidth = pageWidth - MARGIN_X * 2;
+    const rawParagraphs = subtitle
+      .trim()
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const truncationParagraphs = rawParagraphs.filter((line) => line.startsWith('แสดงข้อมูล '));
+    const filterParagraphs = rawParagraphs.filter((line) => !line.startsWith('แสดงข้อมูล '));
+
+    const filterLines =
+      filterParagraphs.length > 0
+        ? wrapThaiText(filterParagraphs.join('\n'), fonts.regular.fkFont, 8.5, maxSubWidth).slice(0, 2)
+        : [];
+    const truncationLines =
+      truncationParagraphs.length > 0
+        ? wrapThaiText(truncationParagraphs.join('\n'), fonts.semiBold.fkFont, 8.5, maxSubWidth)
+        : [];
+
+    for (const subLine of filterLines) {
       drawPositionedThaiLine(page, pageFontKeys, subLine, {
         x: MARGIN_X,
         y: cursorY - 8,
-        font: isTruncationLine ? fonts.semiBold : fonts.regular,
+        font: fonts.regular,
         size: 8.5,
-        color: isTruncationLine ? rgb(195 / 255, 43 / 255, 131 / 255) : COLOR_TEXT_MUTED,
+        color: COLOR_TEXT_MUTED,
+      });
+      cursorY -= 12;
+    }
+    for (const noticeLine of truncationLines) {
+      drawPositionedThaiLine(page, pageFontKeys, noticeLine, {
+        x: MARGIN_X,
+        y: cursorY - 8,
+        font: fonts.semiBold,
+        size: 8.5,
+        color: rgb(195 / 255, 43 / 255, 131 / 255),
       });
       cursorY -= 12;
     }

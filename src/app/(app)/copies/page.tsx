@@ -93,11 +93,9 @@ function CopiesContent() {
 
   useEffect(() => {
     const nextDocNumber = new URLSearchParams(searchQueryKey).get('docNumber')?.trim() ?? '';
-    if (nextDocNumber) {
-      setQ(nextDocNumber);
-      setDocSearch(nextDocNumber);
-      setPage(1);
-    }
+    setQ(nextDocNumber);
+    setDocSearch(nextDocNumber);
+    setPage(1);
   }, [searchQueryKey]);
 
   const loadCopies = useCallback(async () => {

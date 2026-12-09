@@ -123,10 +123,12 @@ describe('Final review UI fixes: theme-init.js, /copies?docNumber=, pagination, 
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    renderWithShell(<CopiesPage />);
+    const { rerender } = renderWithShell(<CopiesPage />);
 
     const docSelectorSearch = screen.getByLabelText(/ค้นหาเอกสารสำหรับทำสำเนา/i);
+    const tableSearch = screen.getByPlaceholderText(/ค้นหาเลขที่สำเนา/i);
     expect(docSelectorSearch).toHaveValue('WI-LAB-150');
+    expect(tableSearch).toHaveValue('WI-LAB-150');
 
     await waitFor(() => {
       expect(
@@ -147,6 +149,22 @@ describe('Final review UI fixes: theme-init.js, /copies?docNumber=, pagination, 
     fireEvent.change(docSelectorSearch, { target: { value: 'QM-200' } });
     await waitFor(() => {
       expect(selectEl.value).toBe('rev-200');
+    });
+
+    // Navigating back to /copies without ?docNumber= clears q and docSearch back to ''
+    mockSearchParams = new URLSearchParams();
+    rerender(
+      <ThemeProvider>
+        <ToastProvider>
+          <AppShell user={ADMIN_USER}>
+            <CopiesPage />
+          </AppShell>
+        </ToastProvider>
+      </ThemeProvider>
+    );
+    await waitFor(() => {
+      expect(docSelectorSearch).toHaveValue('');
+      expect(tableSearch).toHaveValue('');
     });
   });
 

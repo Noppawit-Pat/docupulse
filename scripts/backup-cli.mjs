@@ -133,6 +133,23 @@ async function destroyWriteStreamAndWait(stream) {
   });
 }
 
+async function destroyReadStreamAndWait(stream) {
+  if (!stream || stream.closed) return;
+  await new Promise((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      stream.off('close', done);
+      stream.off('error', done);
+      resolve();
+    };
+    stream.once('close', done);
+    stream.once('error', done);
+    stream.destroy();
+  });
+}
+
 export function createZipStreamSink(outStream) {
   let streamError = null;
   let zipFinalReceived = false;
@@ -278,12 +295,16 @@ async function streamFileIntoZip(zip, waitForDrain, zipPath, diskPath, opts) {
   let sizeBytes = 0;
 
   const readStream = createReadStream(diskPath, { highWaterMark: READ_CHUNK_BYTES });
-  for await (const rawChunk of readStream) {
-    const chunk = Buffer.isBuffer(rawChunk) ? rawChunk : Buffer.from(rawChunk);
-    hash.update(chunk);
-    sizeBytes += chunk.length;
-    entry.push(chunk, false);
-    await waitForDrain();
+  try {
+    for await (const rawChunk of readStream) {
+      const chunk = Buffer.isBuffer(rawChunk) ? rawChunk : Buffer.from(rawChunk);
+      hash.update(chunk);
+      sizeBytes += chunk.length;
+      entry.push(chunk, false);
+      await waitForDrain();
+    }
+  } finally {
+    await destroyReadStreamAndWait(readStream);
   }
 
   entry.push(new Uint8Array(0), true);
@@ -297,7 +318,7 @@ async function streamFileIntoZip(zip, waitForDrain, zipPath, diskPath, opts) {
 }
 
 export async function runBackup(opts = {}) {
-  const resolvedDir = path.resolve(opts.dataDir ?? process.env.DATA_DIR ?? './data');
+  const resolvedDir = path.resolve(opts.dataDir?.trim() || process.env.DATA_DIR?.trim() || './data');
   const dbPath = path.join(resolvedDir, 'db', 'docupulse.db');
 
   if (!existsSync(dbPath)) {
