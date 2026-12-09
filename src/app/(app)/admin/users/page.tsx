@@ -150,7 +150,9 @@ export default function AdminUsersPage() {
     setFullName('');
     setEmail('');
     setDepartment('');
-    setRole(roleOptions[0]?.code ?? 'VIEWER');
+    setRole(
+      roleOptions.find((r) => r.code === 'VIEWER')?.code ?? roleOptions[0]?.code ?? 'VIEWER'
+    );
     setCanDownload(false);
     setIsActive(true);
     setPassword('');

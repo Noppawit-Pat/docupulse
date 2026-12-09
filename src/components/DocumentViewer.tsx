@@ -371,7 +371,7 @@ export function DocumentViewer({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {showAcknowledge && (
+          {showAcknowledge && status === 'ACTIVE' && hasFile && (
             <button
               type="button"
               onClick={handleAcknowledge}

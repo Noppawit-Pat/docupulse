@@ -13,6 +13,7 @@ import AdminUsersPage from '../src/app/(app)/admin/users/page';
 import CancellationsPage from '../src/app/(app)/cancellations/page';
 import CopiesPage from '../src/app/(app)/copies/page';
 import DocumentDetailPage from '../src/app/(app)/documents/[id]/page';
+import NewDocumentPage from '../src/app/(app)/documents/new/page';
 import PublicationsPage from '../src/app/(app)/publications/page';
 import ReadsPage from '../src/app/(app)/reads/page';
 import ReportsPage from '../src/app/(app)/reports/page';
@@ -203,11 +204,31 @@ describe('Task 10: DocumentViewer, BuddhistDateInput, DocumentForm & QMS Workflo
       );
     });
 
-    // DESTROYED / 410 state
+    // Stale client status="CANCELLED" triggers live fetch('/api/documents/doc-destroyed/preview') -> 410 transitions to destroyed proof view
     rerender(
       <ToastProvider>
         <DocumentViewer
           documentId="doc-destroyed"
+          status="CANCELLED"
+          canDownload={true}
+        />
+      </ToastProvider>
+    );
+
+    expect(
+      await screen.findByText(/เอกสารฉบับนี้ถูกทำลายตามรอบระยะเวลาการเก็บรักษาแล้ว/i)
+    ).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/documents/doc-destroyed/preview',
+      expect.objectContaining({ method: 'GET', cache: 'no-store' })
+    );
+    expect(screen.queryByRole('link', { name: /ดาวน์โหลด/i })).toBeNull();
+
+    // Direct DESTROYED status renders passed destructionMeta proof without fetching
+    rerender(
+      <ToastProvider>
+        <DocumentViewer
+          documentId="doc-destroyed-meta"
           status="DESTROYED"
           canDownload={true}
           destructionMeta={{
@@ -220,9 +241,6 @@ describe('Task 10: DocumentViewer, BuddhistDateInput, DocumentForm & QMS Workflo
       </ToastProvider>
     );
 
-    expect(
-      screen.getByText(/เอกสารฉบับนี้ถูกทำลายตามรอบระยะเวลาการเก็บรักษาแล้ว/i)
-    ).toBeInTheDocument();
     expect(screen.getByText('FM-CHM-201.pdf')).toBeInTheDocument();
     expect(screen.getByText('abc123def456')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /ดาวน์โหลด/i })).toBeNull();
@@ -409,6 +427,18 @@ describe('Task 10: DocumentViewer, BuddhistDateInput, DocumentForm & QMS Workflo
                 updatedAtTh: '09/12/2569 07:00',
               },
               {
+                code: 'VIEWER',
+                name: 'ผู้ดูเอกสาร',
+                description: null,
+                isSystem: true,
+                permissions: [...DEFAULT_ROLE_PERMISSIONS.VIEWER],
+                userCount: 1,
+                createdAt: '2026-12-09T00:00:00Z',
+                updatedAt: '2026-12-09T00:00:00Z',
+                createdAtTh: '09/12/2569 07:00',
+                updatedAtTh: '09/12/2569 07:00',
+              },
+              {
                 code: 'QA_OFFICER',
                 name: 'เจ้าหน้าที่ประกันคุณภาพ',
                 description: 'Role แบบกำหนดเอง',
@@ -438,8 +468,9 @@ describe('Task 10: DocumentViewer, BuddhistDateInput, DocumentForm & QMS Workflo
 
     fireEvent.click(screen.getByRole('button', { name: /เพิ่มผู้ใช้งาน/i }));
     const dialog = await screen.findByRole('dialog');
-    const modalRoleSelect = within(dialog).getByLabelText(/บทบาทผู้ใช้งาน \(Role\)/i);
+    const modalRoleSelect = within(dialog).getByLabelText(/บทบาทผู้ใช้งาน \(Role\)/i) as HTMLSelectElement;
     expect(within(modalRoleSelect).getByRole('option', { name: /เจ้าหน้าที่ประกันคุณภาพ/i })).toBeInTheDocument();
+    expect(modalRoleSelect.value).toBe('VIEWER');
   });
 
   it('supports CopiesPage prior-revision recall banner 1-click prefill, CancellationsPage locked destroy countdown, PublicationsPage, ReviewDuePage, and SettingsPage', async () => {
@@ -562,6 +593,17 @@ describe('Task 10: DocumentViewer, BuddhistDateInput, DocumentForm & QMS Workflo
             reminderDays: [30, 7, 1],
             todayIso: '2026-12-09',
             todayTh: '09/12/2569',
+          }),
+        };
+      }
+      if (url.includes('/api/settings/limits')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            maxUploadSizeMb: 25,
+            reviewReminderDays: [30, 7, 1],
+            retentionYears: { QM: 10, PM: 5, WI: 5, SD: 5, FM: 3, Other: 3 },
           }),
         };
       }
@@ -903,6 +945,17 @@ describe('Task 10: DocumentViewer, BuddhistDateInput, DocumentForm & QMS Workflo
           }),
         };
       }
+      if (url.includes('/api/settings/limits')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            maxUploadSizeMb: 25,
+            reviewReminderDays: [30, 7, 1],
+            retentionYears: { QM: 10, PM: 5, WI: 5, SD: 5, FM: 3, Other: 3 },
+          }),
+        };
+      }
       if (url.includes('/api/settings')) {
         return {
           ok: true,
@@ -990,5 +1043,178 @@ describe('Task 10: DocumentViewer, BuddhistDateInput, DocumentForm & QMS Workflo
         expect.objectContaining({ method: 'POST' })
       );
     });
+  });
+
+  it('hides ACKNOWLEDGE button on DRAFT / file-less revisions in DocumentDetailPage and propagates live /api/settings/limits to non-admin roles', async () => {
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      if (url.includes('/api/settings/limits')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            maxUploadSizeMb: 40,
+            reviewReminderDays: [45, 14, 3],
+            retentionYears: { QM: 10, PM: 5, WI: 5, SD: 5, FM: 5, Other: 3 },
+          }),
+        };
+      }
+      if (url.includes('/api/documents/doc-1/preview')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            documentId: 'doc-1',
+            originalFileName: 'draft-doc.docx',
+            fileMimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            fileSizeBytes: 512,
+            canDownload: true,
+            watermarkText: null,
+            preview: {
+              kind: 'html',
+              ext: 'docx',
+              mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+              html: '<p>ฉบับร่างทดสอบ</p>',
+              messages: [],
+            },
+          }),
+        };
+      }
+      if (url.includes('/api/documents/doc-1')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            document: {
+              id: 'doc-1',
+              docNumber: 'FM-CHM-501',
+              title: 'แบบฟอร์มฉบับร่าง',
+              revisionNo: '00',
+              docType: 'FM',
+              docTypeLabelTh: 'แบบฟอร์ม (FM)',
+              docSubtype: 'Internal Form',
+              category: 'Chemistry',
+              status: 'DRAFT',
+              statusLabelTh: 'ฉบับร่าง',
+              recordedById: 'u-editor',
+              recordedByName: 'เจ้าหน้าที่เอกสาร',
+              recordedAt: '2026-12-01T00:00:00Z',
+              recordedAtTh: '01/12/2569 07:00',
+              reviewedById: null,
+              reviewedByName: null,
+              reviewedAt: null,
+              reviewedAtTh: null,
+              approvedById: null,
+              approvedByName: null,
+              approvedAt: null,
+              approvedAtTh: null,
+              effectiveDate: '2026-12-09',
+              effectiveDateTh: '09/12/2569',
+              nextReviewDate: '2027-12-09',
+              nextReviewDateTh: '09/12/2570',
+              lastEditedById: 'u-editor',
+              lastEditedByName: 'เจ้าหน้าที่เอกสาร',
+              lastEditedAt: '2026-12-09T00:00:00Z',
+              lastEditedAtTh: '09/12/2569 07:00',
+              fileUrl: null,
+              originalFileName: null,
+              fileMimeType: null,
+              fileSizeBytes: null,
+              fileSha256: null,
+              notes: null,
+              rejectionReason: null,
+              cancelledAt: null,
+              cancelledAtTh: null,
+              cancelledById: null,
+              destroyedAt: null,
+              destroyedAtTh: null,
+              destroyedById: null,
+              destructionNotes: null,
+              previousRevisionId: null,
+              hasFile: true,
+            },
+            copyDepartments: [],
+            copies: [],
+            revisionHistory: [],
+            workflowLogs: [],
+          }),
+        };
+      }
+      if (url.includes('/api/documents?status=CANCELLED')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            items: [
+              {
+                id: 'doc-cancel-fm',
+                docNumber: 'FM-CHM-777',
+                title: 'แบบฟอร์มทดสอบอายุเก็บ 5 ปี',
+                revisionNo: '00',
+                docType: 'FM',
+                category: 'Chemistry',
+                status: 'CANCELLED',
+                cancelledAt: '2026-12-01T00:00:00.000Z',
+                cancelledAtTh: '01/12/2569 07:00',
+                lastEditedAt: '2026-12-01T00:00:00.000Z',
+              },
+            ],
+            total: 1,
+          }),
+        };
+      }
+      return { ok: false, status: 403, json: async () => ({ error: 'Forbidden' }) };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    // 1. DocumentDetailPage on DRAFT (even with hasFile=true) hides ACKNOWLEDGE and receives live 40 MB limit as EDITOR_USER
+    mockPathname = '/documents/doc-1';
+    renderWithShell(EDITOR_USER, <DocumentDetailPage />);
+    expect(await screen.findByText('แบบฟอร์มฉบับร่าง')).toBeInTheDocument();
+    expect(await screen.findByText('ฉบับร่างทดสอบ')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /รับทราบเอกสาร/i })).toBeNull();
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith('/api/settings/limits', expect.any(Object));
+    });
+    const draftUploadInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const file30Mb = new File(['x'], 'thirty.pdf', { type: 'application/pdf' });
+    Object.defineProperty(file30Mb, 'size', { value: 30 * 1024 * 1024 });
+    fireEvent.change(draftUploadInput, { target: { files: [file30Mb] } });
+    expect(screen.queryByText(/สูงสุด 25 MB/i)).toBeNull();
+    const file41Mb = new File(['x'], 'fortyone.pdf', { type: 'application/pdf' });
+    Object.defineProperty(file41Mb, 'size', { value: 41 * 1024 * 1024 });
+    fireEvent.change(draftUploadInput, { target: { files: [file41Mb] } });
+    expect(await screen.findByText(/สูงสุด 40 MB/i)).toBeInTheDocument();
+
+    cleanup();
+
+    // 2. DocumentViewer explicitly hides ACKNOWLEDGE when showAcknowledge={false}
+    render(
+      <ToastProvider>
+        <DocumentViewer
+          documentId="doc-active-no-ack"
+          status="ACTIVE"
+          canDownload={true}
+          showAcknowledge={false}
+          previewData={{ kind: 'html', html: '<p>ไม่มีปุ่มรับทราบ</p>' }}
+        />
+      </ToastProvider>
+    );
+    expect(screen.queryByRole('button', { name: /รับทราบเอกสาร/i })).toBeNull();
+
+    cleanup();
+
+    // 3. NewDocumentPage receives live 40 MB limit from /api/settings/limits as EDITOR_USER (no settings:manage)
+    mockPathname = '/documents/new';
+    renderWithShell(EDITOR_USER, <NewDocumentPage />);
+    expect(await screen.findByText(/สูงสุด 40 MB/i)).toBeInTheDocument();
+
+    cleanup();
+
+    // 4. CancellationsPage uses live customized retentionYears (FM=5 -> 01/12/2574) for EDITOR_USER
+    mockPathname = '/cancellations';
+    renderWithShell(EDITOR_USER, <CancellationsPage />);
+    expect(await screen.findByText('FM-CHM-777')).toBeInTheDocument();
+    expect(screen.getByText(/FM \(5 ปี\)/)).toBeInTheDocument();
+    expect(screen.getByText(/01\/12\/2574/)).toBeInTheDocument();
   });
 });

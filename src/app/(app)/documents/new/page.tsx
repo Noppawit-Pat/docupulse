@@ -11,24 +11,23 @@ import { DEFAULT_APP_SETTINGS } from '@/lib/domain';
 export default function NewDocumentPage() {
   const { hasPerm } = useCurrentUser();
   const canCreate = hasPerm('documents:create');
-  const canReadSettings = hasPerm('settings:manage');
   const [maxUploadSizeMb, setMaxUploadSizeMb] = useState(DEFAULT_APP_SETTINGS.maxUploadSizeMb);
 
   useEffect(() => {
-    if (!canCreate || !canReadSettings) return;
+    if (!canCreate) return;
     let active = true;
-    fetch('/api/settings', { cache: 'no-store' })
+    fetch('/api/settings/limits', { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (active && data?.settings?.maxUploadSizeMb) {
-          setMaxUploadSizeMb(Number(data.settings.maxUploadSizeMb));
+        if (active && typeof data?.maxUploadSizeMb === 'number') {
+          setMaxUploadSizeMb(Number(data.maxUploadSizeMb));
         }
       })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, [canCreate, canReadSettings]);
+  }, [canCreate]);
 
   if (!canCreate) {
     return <AccessDeniedCard />;

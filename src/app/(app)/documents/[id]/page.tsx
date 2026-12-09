@@ -134,22 +134,20 @@ export default function DocumentDetailPage() {
     void loadDetail();
   }, [loadDetail]);
 
-  const canReadSettings = hasPerm('settings:manage');
   useEffect(() => {
-    if (!canReadSettings) return;
     let active = true;
-    fetch('/api/settings', { cache: 'no-store' })
+    fetch('/api/settings/limits', { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (active && data?.settings?.maxUploadSizeMb) {
-          setMaxUploadSizeMb(Number(data.settings.maxUploadSizeMb));
+        if (active && typeof data?.maxUploadSizeMb === 'number') {
+          setMaxUploadSizeMb(Number(data.maxUploadSizeMb));
         }
       })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, [canReadSettings]);
+  }, []);
 
   const executeTransition = async (
     targetAction: WorkflowAction,
@@ -812,6 +810,7 @@ export default function DocumentDetailPage() {
         status={doc.status}
         canDownload={Boolean(user?.canDownload)}
         hasFile={doc.hasFile}
+        showAcknowledge={doc.status === 'ACTIVE' && doc.hasFile}
         refreshKey={viewerRefreshKey}
         destructionMeta={{
           originalFileName: doc.originalFileName,

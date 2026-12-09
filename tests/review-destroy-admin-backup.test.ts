@@ -25,6 +25,7 @@ import { POST as transitionPost } from '../src/app/api/documents/[id]/transition
 import { POST as uploadPost } from '../src/app/api/documents/[id]/upload/route';
 import { POST as documentsPost } from '../src/app/api/documents/route';
 import { GET as reviewDueGet } from '../src/app/api/review-due/route';
+import { GET as settingsLimitsGet } from '../src/app/api/settings/limits/route';
 import { GET as settingsGet, PATCH as settingsPatch } from '../src/app/api/settings/route';
 import { closeDb, ensureDatabaseReady, getDb } from '../src/db';
 import {
@@ -1049,6 +1050,28 @@ describe('review-due anti-duplicate, retention destruction boundary, admin/RBAC/
     expect(updatedSettingsBody.settings.maxUploadSizeMb).toBe(40);
     expect(updatedSettingsBody.settings.reviewReminderDays).toEqual([45, 14, 3]);
     expect(updatedSettingsBody.settings.retentionYears.FM).toBe(4);
+
+    // GET /api/settings/limits rejects unauthenticated (401) and serves customized operational limits to non-admin roles
+    const limitsUnauthRes = await settingsLimitsGet(
+      new Request('http://localhost:3000/api/settings/limits')
+    );
+    expect(limitsUnauthRes.status).toBe(401);
+
+    const limitsEditorRes = await settingsLimitsGet(
+      new Request('http://localhost:3000/api/settings/limits', {
+        headers: { cookie: editor.cookie },
+      })
+    );
+    expect(limitsEditorRes.status).toBe(200);
+    expect(limitsEditorRes.headers.get('cache-control')).toBe('no-store');
+    const limitsEditorBody = (await limitsEditorRes.json()) as {
+      maxUploadSizeMb: number;
+      reviewReminderDays: number[];
+      retentionYears: Record<string, number>;
+    };
+    expect(limitsEditorBody.maxUploadSizeMb).toBe(40);
+    expect(limitsEditorBody.reviewReminderDays).toEqual([45, 14, 3]);
+    expect(limitsEditorBody.retentionYears.FM).toBe(4);
 
     // 4. Atomic ZIP Backup (direct & HTTP export)
     const directBackup = await createAtomicBackupArchive(dir);

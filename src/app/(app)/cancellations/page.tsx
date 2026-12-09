@@ -23,7 +23,6 @@ export default function CancellationsPage() {
 
   const canView = hasPerm('documents:view_non_active');
   const canDestroy = hasPerm('documents:destroy');
-  const canReadSettings = hasPerm('settings:manage');
 
   const [items, setItems] = useState<PublicDocumentRevision[]>([]);
   const [retentionYears, setRetentionYears] = useState<Record<DocType, number>>(
@@ -44,14 +43,12 @@ export default function CancellationsPage() {
     setErrorMsg(null);
     try {
       const statusParam = tab === 'ALL' ? 'CANCELLED,DESTROYED' : tab;
-      const docsPromise = fetch(`/api/documents?status=${statusParam}&pageSize=100`, {
-        cache: 'no-store',
-      });
-      const settingsPromise = canReadSettings
-        ? fetch('/api/settings', { cache: 'no-store' })
-        : Promise.resolve(null);
-
-      const [docsRes, settingsRes] = await Promise.all([docsPromise, settingsPromise]);
+      const [docsRes, limitsRes] = await Promise.all([
+        fetch(`/api/documents?status=${statusParam}&pageSize=100`, {
+          cache: 'no-store',
+        }),
+        fetch('/api/settings/limits', { cache: 'no-store' }),
+      ]);
       const docsData = await docsRes.json().catch(() => null);
       if (!docsRes.ok || !docsData) {
         setErrorMsg(docsData?.error ?? 'ไม่สามารถโหลดรายการเอกสารยกเลิกและทำลายได้');
@@ -60,10 +57,10 @@ export default function CancellationsPage() {
         setItems(Array.isArray(docsData.items) ? docsData.items : []);
       }
 
-      if (settingsRes && settingsRes.ok) {
-        const settingsData = await settingsRes.json().catch(() => null);
-        if (settingsData?.settings?.retentionYears) {
-          setRetentionYears(settingsData.settings.retentionYears as Record<DocType, number>);
+      if (limitsRes.ok) {
+        const limitsData = await limitsRes.json().catch(() => null);
+        if (limitsData?.retentionYears) {
+          setRetentionYears(limitsData.retentionYears as Record<DocType, number>);
         }
       }
     } catch {
@@ -72,7 +69,7 @@ export default function CancellationsPage() {
     } finally {
       setLoading(false);
     }
-  }, [canView, canReadSettings, tab]);
+  }, [canView, tab]);
 
   useEffect(() => {
     void loadData();
