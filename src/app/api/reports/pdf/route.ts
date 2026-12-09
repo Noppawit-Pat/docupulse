@@ -87,16 +87,24 @@ export async function GET(req: Request) {
       ipAddress: getRequestIp(req),
     });
 
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': buildPdfContentDisposition(report.kind),
+      'Content-Length': String(pdfBytes.length),
+      'Cache-Control': 'no-store, private',
+      Pragma: 'no-cache',
+      'X-Content-Type-Options': 'nosniff',
+    };
+
+    if (report.truncated) {
+      headers['X-Report-Truncated'] = 'true';
+      headers['X-Report-Total'] = String(report.totalRows ?? report.rows.length);
+      headers['X-Report-Exported'] = String(report.exportedRows ?? report.rows.length);
+    }
+
     return new NextResponse(new Uint8Array(pdfBytes), {
       status: 200,
-      headers: {
-        'Content-Type': 'application/pdf',
-        'Content-Disposition': buildPdfContentDisposition(report.kind),
-        'Content-Length': String(pdfBytes.length),
-        'Cache-Control': 'no-store, private',
-        Pragma: 'no-cache',
-        'X-Content-Type-Options': 'nosniff',
-      },
+      headers,
     });
   } catch (err) {
     return handleRouteError('GET /api/reports/pdf error', err);

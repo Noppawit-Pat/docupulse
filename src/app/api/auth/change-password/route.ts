@@ -21,13 +21,18 @@ const changePasswordSchema = z
         required_error: 'กรุณาระบุรหัสผ่านปัจจุบัน',
         invalid_type_error: 'กรุณาระบุรหัสผ่านปัจจุบัน',
       })
-      .min(1, 'กรุณาระบุรหัสผ่านปัจจุบัน'),
+      .min(1, 'กรุณาระบุรหัสผ่านปัจจุบัน')
+      .max(256, 'รหัสผ่านปัจจุบันต้องมีความยาวไม่เกิน 256 ตัวอักษร'),
     newPassword: z
       .string({
         required_error: 'กรุณาระบุรหัสผ่านใหม่',
         invalid_type_error: 'กรุณาระบุรหัสผ่านใหม่',
       })
-      .min(8, 'รหัสผ่านใหม่ต้องมีอย่างน้อย 8 ตัวอักษร'),
+      .min(8, 'รหัสผ่านใหม่ต้องมีอย่างน้อย 8 ตัวอักษร')
+      .max(256, 'รหัสผ่านใหม่ต้องมีความยาวไม่เกิน 256 ตัวอักษร')
+      .refine((v) => v.trim().length > 0, {
+        message: 'รหัสผ่านใหม่ต้องไม่เป็นช่องว่างทั้งหมด',
+      }),
   })
   .refine((val) => val.newPassword !== val.currentPassword, {
     path: ['newPassword'],
@@ -82,6 +87,8 @@ export async function POST(req: Request) {
       .set({
         passwordHash: hashPassword(newPassword),
         mustChangePassword: false,
+        failedLoginAttempts: 0,
+        lockedUntil: null,
         updatedAt: nowIso,
       })
       .where(eq(users.id, auth.user.id));

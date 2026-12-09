@@ -79,6 +79,7 @@ export type DocumentQueryViewer =
 export interface DocumentQueryOptions {
   dataDir?: string;
   canViewNonActive?: boolean;
+  knownTotal?: number;
 }
 
 const SORTABLE_COLUMNS: Record<string, AnyColumn> = {
@@ -286,10 +287,12 @@ export async function queryDocuments(
   const sortOrder = params.sortDir === 'asc' ? asc(sortCol) : desc(sortCol);
 
   const [countResult, rows] = await Promise.all([
-    db
-      .select({ total: sql<number>`COUNT(*)` })
-      .from(documentRevisions)
-      .where(whereClause),
+    options?.knownTotal !== undefined
+      ? Promise.resolve([{ total: options.knownTotal }])
+      : db
+          .select({ total: sql<number>`COUNT(*)` })
+          .from(documentRevisions)
+          .where(whereClause),
     db
       .select()
       .from(documentRevisions)

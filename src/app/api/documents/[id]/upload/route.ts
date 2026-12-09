@@ -155,7 +155,8 @@ export async function POST(
     }
 
     const rawName = typeof uploadedFile.name === 'string' ? uploadedFile.name : '';
-    const safeFileName = path.basename(rawName.trim()) || 'document';
+    const safeFileName =
+      path.posix.basename(rawName.trim().replace(/\\/g, '/')) || 'document';
 
     const signature = detectAllowedFileSignature(buffer, safeFileName);
     if (!signature.valid) {

@@ -49,6 +49,7 @@ export default function AdminRbacPage() {
   ]);
   const [createError, setCreateError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<AdminRole | null>(null);
 
   const loadRoles = useCallback(
     async (preferCode?: string) => {
@@ -219,11 +220,11 @@ export default function AdminRbacPage() {
     }
   };
 
-  const handleDeleteRole = async () => {
-    if (!selectedRole || selectedRole.isSystem || saving) return;
+  const handleConfirmDeleteRole = async () => {
+    if (!deleteTarget || deleteTarget.isSystem || saving) return;
     setSaving(true);
     try {
-      const res = await fetch(`/api/admin/roles/${encodeURIComponent(selectedRole.code)}`, {
+      const res = await fetch(`/api/admin/roles/${encodeURIComponent(deleteTarget.code)}`, {
         method: 'DELETE',
       });
       const data = await res.json().catch(() => null);
@@ -233,13 +234,15 @@ export default function AdminRbacPage() {
           description: data?.error ?? 'กรุณาตรวจสอบผู้ใช้งานที่ถือบทบาทนี้ก่อนลบ',
           variant: res.status === 409 ? 'warning' : 'error',
         });
+        setDeleteTarget(null);
         return;
       }
       showToast({
         title: 'ลบบทบาทสำเร็จ',
-        description: selectedRole.code,
+        description: deleteTarget.code,
         variant: 'success',
       });
+      setDeleteTarget(null);
       await loadRoles('ADMIN');
     } catch {
       showToast({
@@ -399,7 +402,7 @@ export default function AdminRbacPage() {
                       <button
                         type="button"
                         disabled={saving}
-                        onClick={handleDeleteRole}
+                        onClick={() => setDeleteTarget(selectedRole)}
                         className="inline-flex items-center gap-1.5 rounded-xl border border-[#C32B83]/45 bg-[#F7B7D4]/20 px-3 py-2 text-xs font-semibold text-[#C32B83] dark:text-[#F7B7D4]"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -624,6 +627,70 @@ export default function AdminRbacPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Custom Role Confirmation Modal */}
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ backgroundColor: 'var(--dp-backdrop)' }}
+          onClick={() => !saving && setDeleteTarget(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="ยืนยันการลบบทบาท (Role)"
+            onClick={(e) => e.stopPropagation()}
+            className="dp-glass-elevated w-full max-w-md rounded-3xl p-6"
+          >
+            <div className="flex items-center justify-between border-b border-[var(--dp-glass-border)] pb-3">
+              <h2 className="text-base font-bold text-[#142B46] dark:text-white">
+                ยืนยันการลบบทบาท (Role)
+              </h2>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => setDeleteTarget(null)}
+                aria-label="ปิดหน้าต่าง"
+                className="rounded-xl p-1 text-[#5C738D]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3 text-xs leading-relaxed text-[#39516E] dark:text-[#E8EDF2]">
+              <p>
+                คุณต้องการลบบทบาท{' '}
+                <span className="dp-tabular font-bold text-[#142B46] dark:text-white">
+                  {deleteTarget.code}
+                </span>{' '}
+                ({deleteTarget.name}) ใช่หรือไม่?
+              </p>
+              <div className="rounded-2xl border border-[#C32B83]/40 bg-[#F7B7D4]/20 p-3 text-[#C32B83] dark:text-[#F7B7D4]">
+                หากยังมีบัญชีผู้ใช้งานที่ถือบทบาทนี้อยู่ ระบบจะไม่อนุญาตให้ลบจนกว่าจะเปลี่ยนบทบาทของผู้ใช้งานเหล่านั้นก่อน
+              </div>
+            </div>
+
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => setDeleteTarget(null)}
+                className="dp-glass-subtle rounded-xl px-4 py-2 text-xs font-semibold text-[#142B46] dark:text-white"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void handleConfirmDeleteRole()}
+                className="rounded-xl bg-[#C32B83] px-4 py-2 text-xs font-semibold text-white transition hover:brightness-105 disabled:opacity-60"
+              >
+                {saving ? 'กำลังลบ...' : 'ยืนยันลบ Role'}
+              </button>
+            </div>
           </div>
         </div>
       )}

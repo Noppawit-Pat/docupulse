@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { withNoStore } from '@/lib/api-helpers';
 import {
   getRequestIp,
   internalServerErrorResponse,
@@ -22,12 +23,12 @@ export async function POST(
   try {
     const csrfError = verifySameOrigin(req);
     if (csrfError) {
-      return csrfError;
+      return withNoStore(csrfError);
     }
 
     const auth = await requireAuth(req);
     if (auth instanceof NextResponse) {
-      return auth;
+      return withNoStore(auth);
     }
 
     const { id } = await context.params;

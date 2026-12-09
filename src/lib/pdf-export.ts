@@ -490,13 +490,14 @@ function drawPageBanner(
       8.5,
       pageWidth - MARGIN_X * 2
     );
-    for (const subLine of subLines.slice(0, 2)) {
+    for (const subLine of subLines.slice(0, 4)) {
+      const isTruncationLine = subLine.startsWith('แสดงข้อมูล ');
       drawPositionedThaiLine(page, pageFontKeys, subLine, {
         x: MARGIN_X,
         y: cursorY - 8,
-        font: fonts.regular,
+        font: isTruncationLine ? fonts.semiBold : fonts.regular,
         size: 8.5,
-        color: COLOR_TEXT_MUTED,
+        color: isTruncationLine ? rgb(195 / 255, 43 / 255, 131 / 255) : COLOR_TEXT_MUTED,
       });
       cursorY -= 12;
     }

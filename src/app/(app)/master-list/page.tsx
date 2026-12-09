@@ -228,7 +228,7 @@ function MasterListContent() {
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
 
       showToast({
         title: 'ส่งออกรายงาน PDF สำเร็จ',

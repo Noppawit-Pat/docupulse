@@ -27,10 +27,18 @@ function parseArgs(argv) {
     if (arg === '--stdout') {
       result.stdout = true;
     } else if (arg === '--data-dir') {
-      result.dataDir = argv[i + 1];
+      const nextVal = argv[i + 1];
+      if (!nextVal || nextVal.startsWith('--')) {
+        throw new Error('Missing value for --data-dir');
+      }
+      result.dataDir = nextVal;
       i += 1;
     } else if (arg === '--out') {
-      result.outPath = argv[i + 1];
+      const nextVal = argv[i + 1];
+      if (!nextVal || nextVal.startsWith('--')) {
+        throw new Error('Missing value for --out');
+      }
+      result.outPath = nextVal;
       i += 1;
     } else {
       throw new Error(`Unknown argument: ${arg}`);

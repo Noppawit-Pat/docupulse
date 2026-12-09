@@ -79,6 +79,8 @@ export default function AdminUsersPage() {
   const [password, setPassword] = useState('');
   const [modalError, setModalError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<AdminUserRow | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const loadData = useCallback(async () => {
     if (!canManageUsers) return;
@@ -292,9 +294,11 @@ export default function AdminUsersPage() {
     }
   };
 
-  const handleDeleteUser = async (u: AdminUserRow) => {
+  const handleConfirmDeleteUser = async () => {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
     try {
-      const res = await fetch(`/api/admin/users/${encodeURIComponent(u.id)}`, {
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(deleteTarget.id)}`, {
         method: 'DELETE',
       });
       const data = await res.json().catch(() => null);
@@ -304,9 +308,15 @@ export default function AdminUsersPage() {
           description: data?.error ?? 'กรุณาระงับการใช้งานบัญชีแทนการลบ',
           variant: res.status === 409 ? 'warning' : 'error',
         });
+        setDeleteTarget(null);
         return;
       }
-      showToast({ title: 'ลบบัญชีผู้ใช้งานแล้ว', description: u.username, variant: 'success' });
+      showToast({
+        title: 'ลบบัญชีผู้ใช้งานแล้ว',
+        description: deleteTarget.username,
+        variant: 'success',
+      });
+      setDeleteTarget(null);
       await loadData();
     } catch {
       showToast({
@@ -314,6 +324,8 @@ export default function AdminUsersPage() {
         description: 'ไม่สามารถลบบัญชีผู้ใช้งานได้',
         variant: 'error',
       });
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -416,7 +428,8 @@ export default function AdminUsersPage() {
               <tbody className="divide-y divide-[var(--dp-glass-border)]">
                 {users.map((u) => {
                   const isSelf = currentUser?.id === u.id;
-                  const isLocked = Boolean(u.lockedUntil);
+                  const lockedUntilMs = u.lockedUntil ? Date.parse(u.lockedUntil) : NaN;
+                  const isLocked = Number.isFinite(lockedUntilMs) && lockedUntilMs > Date.now();
                   return (
                     <tr key={u.id} className="transition hover:bg-[var(--dp-table-row-hover)]">
                       <td className="dp-tabular px-4 py-3.5 font-bold text-[#142B46] dark:text-white">
@@ -509,7 +522,8 @@ export default function AdminUsersPage() {
                           {!isSelf && (
                             <button
                               type="button"
-                              onClick={() => void handleDeleteUser(u)}
+                              onClick={() => setDeleteTarget(u)}
+                              aria-label={`ลบบัญชีผู้ใช้ ${u.username}`}
                               title="ลบบัญชีผู้ใช้"
                               className="rounded-xl border border-[#C32B83]/35 bg-[#F7B7D4]/20 p-1.5 text-[#C32B83] dark:text-[#F7B7D4]"
                             >
@@ -731,6 +745,69 @@ export default function AdminUsersPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ backgroundColor: 'var(--dp-backdrop)' }}
+          onClick={() => !deleting && setDeleteTarget(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="ยืนยันการลบบัญชีผู้ใช้งาน"
+            onClick={(e) => e.stopPropagation()}
+            className="dp-glass-elevated w-full max-w-md rounded-3xl p-6"
+          >
+            <div className="flex items-center justify-between border-b border-[var(--dp-glass-border)] pb-3">
+              <h2 className="text-base font-bold text-[#142B46] dark:text-white">
+                ยืนยันการลบบัญชีผู้ใช้งาน
+              </h2>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+                aria-label="ปิดหน้าต่าง"
+                className="rounded-xl p-1 text-[#5C738D]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3 text-xs leading-relaxed text-[#39516E] dark:text-[#E8EDF2]">
+              <p>
+                คุณต้องการลบบัญชีผู้ใช้{' '}
+                <span className="dp-tabular font-bold text-[#142B46] dark:text-white">
+                  {deleteTarget.username}
+                </span>{' '}
+                ({deleteTarget.fullName}) ใช่หรือไม่?
+              </p>
+              <div className="rounded-2xl border border-[#C32B83]/40 bg-[#F7B7D4]/20 p-3 text-[#C32B83] dark:text-[#F7B7D4]">
+                การลบบัญชีไม่สามารถกู้คืนได้ หากผู้ใช้งานมีประวัติการสร้าง แก้ไข หรืออนุมัติเอกสาร ระบบจะไม่อนุญาตให้ลบ (แนะนำให้ใช้วิธีระงับการใช้งานแทน)
+              </div>
+            </div>
+
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+                className="dp-glass-subtle rounded-xl px-4 py-2 text-xs font-semibold text-[#142B46] dark:text-white"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => void handleConfirmDeleteUser()}
+                className="rounded-xl bg-[#C32B83] px-4 py-2 text-xs font-semibold text-white transition hover:brightness-105 disabled:opacity-60"
+              >
+                {deleting ? 'กำลังลบบัญชี...' : 'ยืนยันลบบัญชี'}
+              </button>
+            </div>
           </div>
         </div>
       )}

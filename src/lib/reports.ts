@@ -66,6 +66,7 @@ export interface ReportFilters {
 export interface GetReportOptions {
   dataDir?: string;
   exportAll?: boolean;
+  maxExportRows?: number;
 }
 
 export interface StatusSummaryRow {
@@ -109,6 +110,9 @@ export interface BaseReportPayload {
   generatedBy: string;
   headers: string[];
   rows: string[][];
+  truncated?: boolean;
+  totalRows?: number;
+  exportedRows?: number;
 }
 
 export interface MasterListReportResult extends BaseReportPayload {
@@ -252,6 +256,18 @@ function buildFilterSubtitle(defaultSubtitle: string, filters: ReportFilters): s
   return parts.length > 0 ? parts.join('  |  ') : defaultSubtitle;
 }
 
+function appendTruncationSubtitle(
+  subtitle: string,
+  truncated: boolean,
+  exportedRows: number,
+  totalRows: number
+): string {
+  if (!truncated) {
+    return subtitle;
+  }
+  return `${subtitle}\nแสดงข้อมูล ${exportedRows} จากทั้งหมด ${totalRows} รายการ (กรุณาระบุตัวกรองเพื่อดูครบทุกแถว)`;
+}
+
 async function fetchDocumentsForReport(
   mode: 'master-list' | 'all',
   filters: ReportFilters,
@@ -263,9 +279,12 @@ async function fetchDocumentsForReport(
   page: number;
   pageSize: number;
   totalPages: number;
+  truncated: boolean;
+  totalRows: number;
+  exportedRows: number;
 }> {
   if (!options?.exportAll) {
-    return await queryDocuments(
+    const res = await queryDocuments(
       {
         mode,
         q: filters.q,
@@ -283,14 +302,26 @@ async function fetchDocumentsForReport(
       actor,
       { dataDir: options?.dataDir }
     );
+    return {
+      ...res,
+      truncated: false,
+      totalRows: res.total,
+      exportedRows: res.items.length,
+    };
   }
+
+  const maxRows =
+    options?.maxExportRows && options.maxExportRows > 0
+      ? options.maxExportRows
+      : MAX_PDF_DOCUMENT_ROWS;
 
   const allItems: DocumentListItem[] = [];
   let currentPage = 1;
   let total = 0;
   let totalPages = 1;
 
-  while (currentPage <= totalPages && allItems.length < MAX_PDF_DOCUMENT_ROWS) {
+  while (currentPage <= totalPages && allItems.length < maxRows) {
+    const chunkSize = Math.min(100, Math.max(1, maxRows - allItems.length));
     const chunk = await queryDocuments(
       {
         mode,
@@ -304,13 +335,18 @@ async function fetchDocumentsForReport(
         sortBy: filters.sortBy,
         sortDir: filters.sortDir,
         page: currentPage,
-        pageSize: 100,
+        pageSize: chunkSize,
       },
       actor,
-      { dataDir: options?.dataDir }
+      {
+        dataDir: options?.dataDir,
+        knownTotal: currentPage === 1 ? undefined : total,
+      }
     );
 
-    total = chunk.total;
+    if (currentPage === 1) {
+      total = chunk.total;
+    }
     totalPages = chunk.totalPages;
     allItems.push(...chunk.items);
     if (chunk.items.length === 0) {
@@ -319,12 +355,16 @@ async function fetchDocumentsForReport(
     currentPage += 1;
   }
 
+  const items = allItems.slice(0, maxRows);
   return {
-    items: allItems.slice(0, MAX_PDF_DOCUMENT_ROWS),
+    items,
     total,
     page: 1,
-    pageSize: allItems.length || 1,
+    pageSize: items.length || 1,
     totalPages: 1,
+    truncated: total > items.length,
+    totalRows: total,
+    exportedRows: items.length,
   };
 }
 
@@ -374,7 +414,12 @@ export async function getReportData(
     return {
       kind,
       title: 'ทะเบียนเอกสารควบคุม (Master List)',
-      subtitle: buildFilterSubtitle('เอกสารควบคุมสถานะใช้งาน (ACTIVE) ทั้งหมดในระบบ', filters),
+      subtitle: appendTruncationSubtitle(
+        buildFilterSubtitle('เอกสารควบคุมสถานะใช้งาน (ACTIVE) ทั้งหมดในระบบ', filters),
+        result.truncated,
+        result.exportedRows,
+        result.totalRows
+      ),
       generatedAt,
       generatedAtTh,
       generatedBy,
@@ -410,7 +455,12 @@ export async function getReportData(
     return {
       kind,
       title: 'รายงานรายการเอกสารควบคุม (ตามเงื่อนไข)',
-      subtitle: buildFilterSubtitle('รายการเอกสารควบคุมทั้งหมดตามตัวกรองที่เลือก', filters),
+      subtitle: appendTruncationSubtitle(
+        buildFilterSubtitle('รายการเอกสารควบคุมทั้งหมดตามตัวกรองที่เลือก', filters),
+        result.truncated,
+        result.exportedRows,
+        result.totalRows
+      ),
       generatedAt,
       generatedAtTh,
       generatedBy,
@@ -676,9 +726,13 @@ export async function getReportData(
   const orderCol =
     filters.sortDir === 'asc' ? asc(auditLogs.createdAt) : desc(auditLogs.createdAt);
 
+  const maxAuditRows =
+    options?.exportAll && options?.maxExportRows && options.maxExportRows > 0
+      ? options.maxExportRows
+      : MAX_PDF_AUDIT_ROWS;
   const page = options?.exportAll ? 1 : Math.max(1, Math.floor(Number(filters.page) || 1));
   const pageSize = options?.exportAll
-    ? MAX_PDF_AUDIT_ROWS
+    ? maxAuditRows
     : Math.min(100, Math.max(1, Math.floor(Number(filters.pageSize) || 20)));
   const offset = (page - 1) * pageSize;
 
@@ -722,10 +776,19 @@ export async function getReportData(
     item.ipAddress || '-',
   ]);
 
+  const truncated = Boolean(options?.exportAll && total > items.length);
+  const exportedRows = items.length;
+  const totalRows = total;
+
   return {
     kind,
     title: 'รายงานบันทึกการตรวจสอบระบบ (Audit Log)',
-    subtitle: buildFilterSubtitle('บันทึกเหตุการณ์ความปลอดภัยและการเปลี่ยนแปลงข้อมูลในระบบ', filters),
+    subtitle: appendTruncationSubtitle(
+      buildFilterSubtitle('บันทึกเหตุการณ์ความปลอดภัยและการเปลี่ยนแปลงข้อมูลในระบบ', filters),
+      truncated,
+      exportedRows,
+      totalRows
+    ),
     generatedAt,
     generatedAtTh,
     generatedBy,
@@ -736,5 +799,8 @@ export async function getReportData(
     page,
     pageSize,
     totalPages,
+    truncated,
+    totalRows,
+    exportedRows,
   };
 }

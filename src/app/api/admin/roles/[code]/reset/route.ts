@@ -21,7 +21,7 @@ export async function POST(
     }
 
     const { code } = await context.params;
-    const roleCode = decodeURIComponent(code ?? '');
+    const roleCode = code ?? '';
     const role = await resetRoleAdmin(roleCode, auth.user, {
       ipAddress: getRequestIp(req),
     });

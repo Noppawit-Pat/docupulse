@@ -1,0 +1,1 @@
+(function(){try{var k='docupulse-theme';var s=localStorage.getItem(k);var t=s==='dark'?'dark':'light';document.documentElement.setAttribute('data-theme',t);document.documentElement.style.colorScheme=t;}catch(e){document.documentElement.setAttribute('data-theme','light');}})();

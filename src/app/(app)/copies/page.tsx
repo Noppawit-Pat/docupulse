@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { AlertTriangle, Copy, Plus, Search } from 'lucide-react';
 import { useCurrentUser } from '@/components/AppShell';
 import { BuddhistDateInput } from '@/components/BuddhistDateInput';
@@ -57,20 +58,23 @@ interface ActiveDocumentOption {
   revisionNo: string;
 }
 
-export default function CopiesPage() {
+function CopiesContent() {
+  const searchParams = useSearchParams();
   const { hasPerm } = useCurrentUser();
   const { showToast } = useToast();
   const canManage = hasPerm('copies:manage');
 
   const formRef = useRef<HTMLFormElement | null>(null);
+  const searchQueryKey = searchParams.toString();
 
   const [items, setItems] = useState<CopyEntry[]>([]);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [pendingReminders, setPendingReminders] = useState<PendingRecallReminder[]>([]);
   const [activeDocs, setActiveDocs] = useState<ActiveDocumentOption[]>([]);
+  const [docSearch, setDocSearch] = useState(() => searchParams.get('docNumber')?.trim() ?? '');
 
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(() => searchParams.get('docNumber')?.trim() ?? '');
   const [activeFilter, setActiveFilter] = useState<'all' | 'true' | 'false'>('all');
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -87,6 +91,15 @@ export default function CopiesPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  useEffect(() => {
+    const nextDocNumber = new URLSearchParams(searchQueryKey).get('docNumber')?.trim() ?? '';
+    if (nextDocNumber) {
+      setQ(nextDocNumber);
+      setDocSearch(nextDocNumber);
+      setPage(1);
+    }
+  }, [searchQueryKey]);
+
   const loadCopies = useCallback(async () => {
     if (!canManage) return;
     setLoading(true);
@@ -99,13 +112,8 @@ export default function CopiesPage() {
       if (q.trim()) params.set('q', q.trim());
       if (activeFilter !== 'all') params.set('isActive', activeFilter);
 
-      const [copiesRes, docsRes] = await Promise.all([
-        fetch(`/api/copies?${params.toString()}`, { cache: 'no-store' }),
-        fetch('/api/documents?mode=master-list&pageSize=100', { cache: 'no-store' }),
-      ]);
-
+      const copiesRes = await fetch(`/api/copies?${params.toString()}`, { cache: 'no-store' });
       const copiesData = await copiesRes.json().catch(() => null);
-      const docsData = await docsRes.json().catch(() => null);
 
       if (!copiesRes.ok || !copiesData) {
         setErrorMsg(copiesData?.error ?? 'ไม่สามารถโหลดข้อมูลสำเนาควบคุมได้');
@@ -118,11 +126,6 @@ export default function CopiesPage() {
           Array.isArray(copiesData.pendingRecallReminders) ? copiesData.pendingRecallReminders : []
         );
       }
-
-      if (docsRes.ok && Array.isArray(docsData?.items)) {
-        setActiveDocs(docsData.items as ActiveDocumentOption[]);
-        setRevisionId((prev) => prev || docsData.items[0]?.id || '');
-      }
     } catch {
       setErrorMsg('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อโหลดข้อมูลสำเนาได้');
     } finally {
@@ -130,12 +133,56 @@ export default function CopiesPage() {
     }
   }, [canManage, page, q, activeFilter]);
 
+  const loadActiveDocs = useCallback(async () => {
+    if (!canManage) return;
+    try {
+      const docParams = new URLSearchParams({
+        mode: 'master-list',
+        pageSize: '50',
+      });
+      const trimmedDocSearch = docSearch.trim();
+      if (trimmedDocSearch) {
+        docParams.set('q', trimmedDocSearch);
+      }
+      const docsRes = await fetch(`/api/documents?${docParams.toString()}`, {
+        cache: 'no-store',
+      });
+      const docsData = await docsRes.json().catch(() => null);
+      if (docsRes.ok && Array.isArray(docsData?.items)) {
+        const docs = docsData.items as ActiveDocumentOption[];
+        setActiveDocs(docs);
+        const exactMatch = trimmedDocSearch
+          ? docs.find((d) => d.docNumber.toLowerCase() === trimmedDocSearch.toLowerCase())
+          : undefined;
+        if (exactMatch) {
+          setRevisionId(exactMatch.id);
+        } else {
+          setRevisionId((prev) => {
+            if (prev && docs.some((d) => d.id === prev)) {
+              return prev;
+            }
+            return docs[0]?.id || '';
+          });
+        }
+      }
+    } catch {
+      // Non-fatal: activeDocs selector keeps existing options if network blips.
+    }
+  }, [canManage, docSearch]);
+
   useEffect(() => {
     const t = window.setTimeout(() => {
       void loadCopies();
     }, 100);
     return () => window.clearTimeout(t);
   }, [loadCopies]);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      void loadActiveDocs();
+    }, 100);
+    return () => window.clearTimeout(t);
+  }, [loadActiveDocs]);
 
   if (!canManage) {
     return <AccessDeniedCard />;
@@ -145,6 +192,19 @@ export default function CopiesPage() {
     reminder: PendingRecallReminder,
     prevCopy: PendingRecallCopySnapshot
   ) => {
+    setActiveDocs((prev) =>
+      prev.some((d) => d.id === reminder.revisionId)
+        ? prev
+        : [
+            {
+              id: reminder.revisionId,
+              docNumber: reminder.docNumber,
+              title: reminder.title,
+              revisionNo: reminder.revisionNo,
+            },
+            ...prev,
+          ]
+    );
     setRevisionId(reminder.revisionId);
     setCopyNumber(prevCopy.copyNumber);
     setCopyCount(String(prevCopy.copyCount));
@@ -322,6 +382,17 @@ export default function CopiesPage() {
               >
                 เอกสารควบคุม (ACTIVE) <span className="text-[#C32B83]">*</span>
               </label>
+              <div className="mb-2 relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#5C738D]" />
+                <input
+                  type="text"
+                  value={docSearch}
+                  onChange={(e) => setDocSearch(e.target.value)}
+                  aria-label="ค้นหาเอกสารสำหรับทำสำเนา"
+                  placeholder="ค้นหาเลขที่เอกสารหรือชื่อเพื่อเลือกเอกสาร ACTIVE..."
+                  className="dp-input w-full rounded-2xl py-2 pl-9 pr-3 text-xs sm:text-sm"
+                />
+              </div>
               <select
                 id="copy-revision"
                 value={revisionId}
@@ -561,5 +632,19 @@ export default function CopiesPage() {
         )}
       </section>
     </div>
+  );
+}
+
+export default function CopiesPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="dp-glass rounded-3xl">
+          <TableSkeleton />
+        </div>
+      }
+    >
+      <CopiesContent />
+    </Suspense>
   );
 }

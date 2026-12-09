@@ -2,12 +2,17 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { BadgeCheck, CheckCircle2, Eye, X } from 'lucide-react';
+import { BadgeCheck, CheckCircle2, Eye, Search, X } from 'lucide-react';
 import { useCurrentUser } from '@/components/AppShell';
 import { BuddhistDateInput } from '@/components/BuddhistDateInput';
 import { StatusPill } from '@/components/StatusPill';
 import { useToast } from '@/components/ToastProvider';
-import { AccessDeniedCard, ErrorRetryCard, TableSkeleton } from '@/components/WorkflowUiShared';
+import {
+  AccessDeniedCard,
+  ErrorRetryCard,
+  PaginationBar,
+  TableSkeleton,
+} from '@/components/WorkflowUiShared';
 import type { PublicDocumentRevision } from '@/lib/workflow';
 
 export default function PublicationsPage() {
@@ -18,6 +23,11 @@ export default function PublicationsPage() {
   const canPublish = hasPerm('documents:publish');
 
   const [items, setItems] = useState<PublicDocumentRevision[]>([]);
+  const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -33,7 +43,14 @@ export default function PublicationsPage() {
     setLoading(true);
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/documents?status=APPROVED&pageSize=100', {
+      const params = new URLSearchParams({
+        status: 'APPROVED',
+        page: String(page),
+        pageSize: String(pageSize),
+      });
+      if (q.trim()) params.set('q', q.trim());
+
+      const res = await fetch(`/api/documents?${params.toString()}`, {
         cache: 'no-store',
       });
       const data = await res.json().catch(() => null);
@@ -42,6 +59,8 @@ export default function PublicationsPage() {
         setItems([]);
       } else {
         setItems(Array.isArray(data.items) ? data.items : []);
+        setTotal(Number(data.total ?? 0));
+        setTotalPages(Math.max(1, Number(data.totalPages ?? 1)));
       }
     } catch {
       setErrorMsg('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อโหลดรายการประกาศใช้ได้');
@@ -49,10 +68,13 @@ export default function PublicationsPage() {
     } finally {
       setLoading(false);
     }
-  }, [canViewNonActive, canPublish]);
+  }, [canViewNonActive, canPublish, page, pageSize, q]);
 
   useEffect(() => {
-    void loadApprovedDocs();
+    const t = window.setTimeout(() => {
+      void loadApprovedDocs();
+    }, 100);
+    return () => window.clearTimeout(t);
   }, [loadApprovedDocs]);
 
   if (!canViewNonActive && !canPublish) {
@@ -135,6 +157,23 @@ export default function PublicationsPage() {
       </section>
 
       <section className="dp-glass overflow-hidden rounded-3xl">
+        <div className="border-b border-[var(--dp-glass-border)] p-4 sm:px-5">
+          <div className="relative w-full max-w-sm">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5C738D]" />
+            <input
+              type="text"
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setPage(1);
+              }}
+              aria-label="ค้นหาเอกสารรอประกาศใช้"
+              placeholder="ค้นหาเลขที่เอกสาร, ชื่อเอกสาร, หมวดหมู่..."
+              className="dp-input w-full rounded-2xl py-2 pl-10 pr-3.5 text-xs sm:text-sm"
+            />
+          </div>
+        </div>
+
         {loading ? (
           <TableSkeleton />
         ) : errorMsg ? (
@@ -150,72 +189,85 @@ export default function PublicationsPage() {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[780px] border-collapse text-left text-xs sm:text-[13px]">
-              <thead>
-                <tr
-                  className="border-b border-[var(--dp-glass-border)] text-[11.5px] font-bold text-[#39516E] dark:text-[#E8EDF2]"
-                  style={{ backgroundColor: 'var(--dp-table-header)' }}
-                >
-                  <th className="px-4 py-3.5">เลขที่เอกสาร</th>
-                  <th className="px-4 py-3.5">ชื่อเอกสาร</th>
-                  <th className="px-4 py-3.5">Rev</th>
-                  <th className="px-4 py-3.5">ประเภท / หมวดหมู่</th>
-                  <th className="px-4 py-3.5">วันอนุมัติ (พ.ศ.)</th>
-                  <th className="px-4 py-3.5">สถานะ</th>
-                  <th className="px-4 py-3.5 text-right">ดำเนินการ</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--dp-glass-border)]">
-                {items.map((doc) => (
-                  <tr key={doc.id} className="transition hover:bg-[var(--dp-table-row-hover)]">
-                    <td className="px-4 py-3.5">
-                      <Link
-                        href={`/documents/${doc.id}`}
-                        className="dp-tabular font-bold text-[#0B8E8E] hover:underline dark:text-[#28C8C8]"
-                      >
-                        {doc.docNumber}
-                      </Link>
-                    </td>
-                    <td className="max-w-xs px-4 py-3.5 font-medium text-[#142B46] dark:text-white">
-                      {doc.title}
-                    </td>
-                    <td className="dp-tabular px-4 py-3.5 font-semibold">Rev {doc.revisionNo}</td>
-                    <td className="px-4 py-3.5 text-[#39516E] dark:text-[#E8EDF2]">
-                      {doc.docType} · {doc.category}
-                    </td>
-                    <td className="dp-tabular px-4 py-3.5 text-[#5C738D] dark:text-[#9DB2C7]">
-                      {doc.approvedAtTh || '—'}
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <StatusPill status={doc.status} />
-                    </td>
-                    <td className="px-4 py-3.5 text-right">
-                      <div className="inline-flex items-center gap-2">
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[780px] border-collapse text-left text-xs sm:text-[13px]">
+                <thead>
+                  <tr
+                    className="border-b border-[var(--dp-glass-border)] text-[11.5px] font-bold text-[#39516E] dark:text-[#E8EDF2]"
+                    style={{ backgroundColor: 'var(--dp-table-header)' }}
+                  >
+                    <th className="px-4 py-3.5">เลขที่เอกสาร</th>
+                    <th className="px-4 py-3.5">ชื่อเอกสาร</th>
+                    <th className="px-4 py-3.5">Rev</th>
+                    <th className="px-4 py-3.5">ประเภท / หมวดหมู่</th>
+                    <th className="px-4 py-3.5">วันอนุมัติ (พ.ศ.)</th>
+                    <th className="px-4 py-3.5">สถานะ</th>
+                    <th className="px-4 py-3.5 text-right">ดำเนินการ</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--dp-glass-border)]">
+                  {items.map((doc) => (
+                    <tr key={doc.id} className="transition hover:bg-[var(--dp-table-row-hover)]">
+                      <td className="px-4 py-3.5">
                         <Link
                           href={`/documents/${doc.id}`}
-                          className="dp-glass-subtle inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-[#142B46] dark:text-white"
+                          className="dp-tabular font-bold text-[#0B8E8E] hover:underline dark:text-[#28C8C8]"
                         >
-                          <Eye className="h-3.5 w-3.5" />
-                          <span>ดูรายละเอียด</span>
+                          {doc.docNumber}
                         </Link>
-                        {canPublish && (
-                          <button
-                            type="button"
-                            onClick={() => openPublishModal(doc)}
-                            className="dp-btn-primary inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-semibold"
+                      </td>
+                      <td className="max-w-xs px-4 py-3.5 font-medium text-[#142B46] dark:text-white">
+                        {doc.title}
+                      </td>
+                      <td className="dp-tabular px-4 py-3.5 font-semibold">Rev {doc.revisionNo}</td>
+                      <td className="px-4 py-3.5 text-[#39516E] dark:text-[#E8EDF2]">
+                        {doc.docType} · {doc.category}
+                      </td>
+                      <td className="dp-tabular px-4 py-3.5 text-[#5C738D] dark:text-[#9DB2C7]">
+                        {doc.approvedAtTh || '—'}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <StatusPill status={doc.status} />
+                      </td>
+                      <td className="px-4 py-3.5 text-right">
+                        <div className="inline-flex items-center gap-2">
+                          <Link
+                            href={`/documents/${doc.id}`}
+                            className="dp-glass-subtle inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-[#142B46] dark:text-white"
                           >
-                            <BadgeCheck className="h-3.5 w-3.5" />
-                            <span>บันทึกประกาศใช้</span>
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                            <Eye className="h-3.5 w-3.5" />
+                            <span>ดูรายละเอียด</span>
+                          </Link>
+                          {canPublish && (
+                            <button
+                              type="button"
+                              onClick={() => openPublishModal(doc)}
+                              className="dp-btn-primary inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-semibold"
+                            >
+                              <BadgeCheck className="h-3.5 w-3.5" />
+                              <span>บันทึกประกาศใช้</span>
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <PaginationBar
+              page={page}
+              totalPages={totalPages}
+              total={total}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={(nextSize) => {
+                setPageSize(nextSize);
+                setPage(1);
+              }}
+            />
+          </>
         )}
       </section>
 

@@ -13,7 +13,9 @@ const NO_STORE_HEADERS = {
 };
 
 function buildAttachmentContentDisposition(fileName: string): string {
-  const safeBase = path.basename(fileName || 'document').replace(/[\r\n"]/g, '_');
+  const safeBase = path.posix
+    .basename((fileName || 'document').replace(/\\/g, '/'))
+    .replace(/[\r\n"\\;]/g, '_');
   const asciiFallback = safeBase.replace(/[^\x20-\x7E]/g, '_') || 'document';
   const utf8Encoded = encodeURIComponent(safeBase).replace(
     /['()*!]/g,

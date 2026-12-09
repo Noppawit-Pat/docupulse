@@ -7,14 +7,24 @@ import {
   withNoStore,
 } from '@/lib/api-helpers';
 import { getRequestIp, requireAuth, verifySameOrigin } from '@/lib/auth';
+import { hasPermission } from '@/lib/rbac';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
   try {
-    const auth = await requireAuth(req, { permission: 'rbac:manage' });
+    const auth = await requireAuth(req);
     if (auth instanceof NextResponse) {
       return withNoStore(auth);
+    }
+
+    if (!hasPermission(auth.user, 'rbac:manage') && !hasPermission(auth.user, 'users:manage')) {
+      return withNoStore(
+        NextResponse.json(
+          { error: 'คุณไม่มีสิทธิ์ดำเนินการในรายการนี้' },
+          { status: 403 }
+        )
+      );
     }
 
     const result = await listRolesAdmin();

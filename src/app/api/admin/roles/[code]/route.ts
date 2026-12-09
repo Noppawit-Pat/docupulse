@@ -26,7 +26,7 @@ export async function PATCH(
     }
 
     const { code } = await context.params;
-    const roleCode = decodeURIComponent(code ?? '');
+    const roleCode = code ?? '';
     const bodyResult = await parseJsonBody(req);
     if (!bodyResult.ok) {
       return bodyResult.response;
@@ -58,7 +58,7 @@ export async function DELETE(
     }
 
     const { code } = await context.params;
-    const roleCode = decodeURIComponent(code ?? '');
+    const roleCode = code ?? '';
     const deleted = await deleteRoleAdmin(roleCode, auth.user, {
       ipAddress: getRequestIp(req),
     });

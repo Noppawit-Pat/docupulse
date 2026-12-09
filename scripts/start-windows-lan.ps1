@@ -130,6 +130,13 @@ $siteHeader {
 
     encode zstd gzip
 
+    header {
+        ?X-Content-Type-Options "nosniff"
+        ?X-Frame-Options "DENY"
+        ?Referrer-Policy "same-origin"
+        -Server
+    }
+
     reverse_proxy 127.0.0.1:3000 {
         header_up X-Forwarded-Proto https
         header_up X-Forwarded-Host {host}
@@ -347,6 +354,9 @@ try {
     }
 
     if (-not $healthy) {
+        if ($NodeProcess.HasExited) {
+            throw "DocuPulse Node server exited unexpectedly with code $($NodeProcess.ExitCode)."
+        }
         throw "Timed out waiting for http://127.0.0.1:3000/api/health to report status=ok."
     }
 

@@ -33,7 +33,8 @@ const loginSchema = z.object({
       required_error: 'กรุณาระบุรหัสผ่าน',
       invalid_type_error: 'กรุณาระบุรหัสผ่าน',
     })
-    .min(1, 'กรุณาระบุรหัสผ่าน'),
+    .min(1, 'กรุณาระบุรหัสผ่าน')
+    .max(256, 'รหัสผ่านต้องมีความยาวไม่เกิน 256 ตัวอักษร'),
 });
 
 export async function POST(req: Request) {

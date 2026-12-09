@@ -2,11 +2,16 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArchiveX, Lock, ShieldAlert, Trash2, X } from 'lucide-react';
+import { ArchiveX, Lock, Search, ShieldAlert, Trash2, X } from 'lucide-react';
 import { useCurrentUser } from '@/components/AppShell';
 import { StatusPill } from '@/components/StatusPill';
 import { useToast } from '@/components/ToastProvider';
-import { AccessDeniedCard, ErrorRetryCard, TableSkeleton } from '@/components/WorkflowUiShared';
+import {
+  AccessDeniedCard,
+  ErrorRetryCard,
+  PaginationBar,
+  TableSkeleton,
+} from '@/components/WorkflowUiShared';
 import {
   addYearsIso,
   diffDaysIso,
@@ -29,6 +34,11 @@ export default function CancellationsPage() {
     DEFAULT_APP_SETTINGS.retentionYears
   );
   const [tab, setTab] = useState<'ALL' | 'CANCELLED' | 'DESTROYED'>('ALL');
+  const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -43,8 +53,15 @@ export default function CancellationsPage() {
     setErrorMsg(null);
     try {
       const statusParam = tab === 'ALL' ? 'CANCELLED,DESTROYED' : tab;
+      const params = new URLSearchParams({
+        status: statusParam,
+        page: String(page),
+        pageSize: String(pageSize),
+      });
+      if (q.trim()) params.set('q', q.trim());
+
       const [docsRes, limitsRes] = await Promise.all([
-        fetch(`/api/documents?status=${statusParam}&pageSize=100`, {
+        fetch(`/api/documents?${params.toString()}`, {
           cache: 'no-store',
         }),
         fetch('/api/settings/limits', { cache: 'no-store' }),
@@ -55,6 +72,8 @@ export default function CancellationsPage() {
         setItems([]);
       } else {
         setItems(Array.isArray(docsData.items) ? docsData.items : []);
+        setTotal(Number(docsData.total ?? 0));
+        setTotalPages(Math.max(1, Number(docsData.totalPages ?? 1)));
       }
 
       if (limitsRes.ok) {
@@ -69,10 +88,13 @@ export default function CancellationsPage() {
     } finally {
       setLoading(false);
     }
-  }, [canView, tab]);
+  }, [canView, tab, page, pageSize, q]);
 
   useEffect(() => {
-    void loadData();
+    const t = window.setTimeout(() => {
+      void loadData();
+    }, 100);
+    return () => window.clearTimeout(t);
   }, [loadData]);
 
   if (!canView) {
@@ -158,7 +180,10 @@ export default function CancellationsPage() {
             <button
               key={key}
               type="button"
-              onClick={() => setTab(key)}
+              onClick={() => {
+                setTab(key);
+                setPage(1);
+              }}
               className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                 tab === key
                   ? 'border-[#12A6A0] bg-[#12A6A0]/15 text-[#0B8E8E] dark:text-[#28C8C8]'
@@ -172,6 +197,23 @@ export default function CancellationsPage() {
       </section>
 
       <section className="dp-glass overflow-hidden rounded-3xl">
+        <div className="border-b border-[var(--dp-glass-border)] p-4 sm:px-5">
+          <div className="relative w-full max-w-sm">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5C738D]" />
+            <input
+              type="text"
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setPage(1);
+              }}
+              aria-label="ค้นหาเอกสารยกเลิกและทำลาย"
+              placeholder="ค้นหาเลขที่เอกสาร, ชื่อเอกสาร, หมวดหมู่..."
+              className="dp-input w-full rounded-2xl py-2 pl-10 pr-3.5 text-xs sm:text-sm"
+            />
+          </div>
+        </div>
+
         {loading ? (
           <TableSkeleton />
         ) : errorMsg ? (
@@ -181,114 +223,127 @@ export default function CancellationsPage() {
             ไม่พบเอกสารในรายการยกเลิกหรือทำลาย
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] border-collapse text-left text-xs sm:text-[13px]">
-              <thead>
-                <tr
-                  className="border-b border-[var(--dp-glass-border)] text-[11.5px] font-bold text-[#39516E] dark:text-[#E8EDF2]"
-                  style={{ backgroundColor: 'var(--dp-table-header)' }}
-                >
-                  <th className="px-4 py-3.5">เลขที่เอกสาร / Rev</th>
-                  <th className="px-4 py-3.5">ชื่อเอกสาร</th>
-                  <th className="px-4 py-3.5">ประเภท (อายุเก็บ)</th>
-                  <th className="px-4 py-3.5">วันที่ยกเลิก (พ.ศ.)</th>
-                  <th className="px-4 py-3.5">ครบกำหนดทำลาย</th>
-                  <th className="px-4 py-3.5">สถานะ</th>
-                  <th className="px-4 py-3.5 text-right">ดำเนินการ</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--dp-glass-border)]">
-                {items.map((doc) => {
-                  const retention = computeRetentionInfo(doc);
-                  return (
-                    <tr key={doc.id} className="transition hover:bg-[var(--dp-table-row-hover)]">
-                      <td className="px-4 py-3.5">
-                        <Link
-                          href={`/documents/${doc.id}`}
-                          className="dp-tabular inline-flex items-center gap-1.5 font-bold text-[#0B8E8E] hover:underline dark:text-[#28C8C8]"
-                        >
-                          <span>{doc.docNumber}</span>
-                          <span className="text-[11px] font-semibold text-[#5C738D] dark:text-[#9DB2C7]">
-                            Rev {doc.revisionNo}
-                          </span>
-                        </Link>
-                      </td>
-                      <td className="max-w-xs px-4 py-3.5 font-medium text-[#142B46] dark:text-white">
-                        {doc.title}
-                      </td>
-                      <td className="dp-tabular px-4 py-3.5 text-[#39516E] dark:text-[#E8EDF2]">
-                        {doc.docType} ({retention.years} ปี)
-                      </td>
-                      <td className="dp-tabular px-4 py-3.5 text-[#5C738D] dark:text-[#9DB2C7]">
-                        {doc.cancelledAtTh || '—'}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        {doc.status === 'DESTROYED' ? (
-                          <span className="dp-tabular text-xs font-semibold text-[#5C738D] dark:text-[#9DB2C7]">
-                            ทำลายเมื่อ {doc.destroyedAtTh}
-                          </span>
-                        ) : (
-                          <div>
-                            <div className="dp-tabular font-bold text-[#142B46] dark:text-white">
-                              ครบกำหนดทำลายวันที่ {retention.eligibleDateTh}
-                            </div>
-                            {retention.daysRemaining !== null && (
-                              <span
-                                className={`dp-tabular text-[11px] font-semibold ${
-                                  retention.isEligible
-                                    ? 'text-[#0B8E8E] dark:text-[#28C8C8]'
-                                    : 'text-[#C32B83] dark:text-[#F7B7D4]'
-                                }`}
-                              >
-                                {retention.isEligible
-                                  ? 'ครบกำหนดทำลายแล้ว'
-                                  : `เหลือระยะเวลาเก็บรักษาอีก ${retention.daysRemaining} วัน`}
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <StatusPill status={doc.status} />
-                      </td>
-                      <td className="px-4 py-3.5 text-right">
-                        {doc.status === 'CANCELLED' && canDestroy ? (
-                          <button
-                            type="button"
-                            disabled={!retention.isEligible}
-                            onClick={() => {
-                              setDestroyTarget(doc);
-                              setDestroyNotes('');
-                              setModalError(null);
-                            }}
-                            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
-                              retention.isEligible
-                                ? 'border border-[#C32B83]/50 bg-[#C32B83] text-white hover:brightness-105'
-                                : 'cursor-not-allowed border border-[var(--dp-glass-border)] bg-[var(--dp-glass-subtle)] text-[#5C738D] opacity-60 dark:text-[#9DB2C7]'
-                            }`}
-                          >
-                            {retention.isEligible ? (
-                              <Trash2 className="h-3.5 w-3.5" />
-                            ) : (
-                              <Lock className="h-3.5 w-3.5" />
-                            )}
-                            <span>บันทึกทำลาย (DESTROYED)</span>
-                          </button>
-                        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[900px] border-collapse text-left text-xs sm:text-[13px]">
+                <thead>
+                  <tr
+                    className="border-b border-[var(--dp-glass-border)] text-[11.5px] font-bold text-[#39516E] dark:text-[#E8EDF2]"
+                    style={{ backgroundColor: 'var(--dp-table-header)' }}
+                  >
+                    <th className="px-4 py-3.5">เลขที่เอกสาร / Rev</th>
+                    <th className="px-4 py-3.5">ชื่อเอกสาร</th>
+                    <th className="px-4 py-3.5">ประเภท (อายุเก็บ)</th>
+                    <th className="px-4 py-3.5">วันที่ยกเลิก (พ.ศ.)</th>
+                    <th className="px-4 py-3.5">ครบกำหนดทำลาย</th>
+                    <th className="px-4 py-3.5">สถานะ</th>
+                    <th className="px-4 py-3.5 text-right">ดำเนินการ</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--dp-glass-border)]">
+                  {items.map((doc) => {
+                    const retention = computeRetentionInfo(doc);
+                    return (
+                      <tr key={doc.id} className="transition hover:bg-[var(--dp-table-row-hover)]">
+                        <td className="px-4 py-3.5">
                           <Link
                             href={`/documents/${doc.id}`}
-                            className="dp-glass-subtle rounded-xl px-3 py-1.5 text-xs font-semibold text-[#142B46] dark:text-white"
+                            className="dp-tabular inline-flex items-center gap-1.5 font-bold text-[#0B8E8E] hover:underline dark:text-[#28C8C8]"
                           >
-                            ดูหลักฐาน
+                            <span>{doc.docNumber}</span>
+                            <span className="text-[11px] font-semibold text-[#5C738D] dark:text-[#9DB2C7]">
+                              Rev {doc.revisionNo}
+                            </span>
                           </Link>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                        </td>
+                        <td className="max-w-xs px-4 py-3.5 font-medium text-[#142B46] dark:text-white">
+                          {doc.title}
+                        </td>
+                        <td className="dp-tabular px-4 py-3.5 text-[#39516E] dark:text-[#E8EDF2]">
+                          {doc.docType} ({retention.years} ปี)
+                        </td>
+                        <td className="dp-tabular px-4 py-3.5 text-[#5C738D] dark:text-[#9DB2C7]">
+                          {doc.cancelledAtTh || '—'}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          {doc.status === 'DESTROYED' ? (
+                            <span className="dp-tabular text-xs font-semibold text-[#5C738D] dark:text-[#9DB2C7]">
+                              ทำลายเมื่อ {doc.destroyedAtTh}
+                            </span>
+                          ) : (
+                            <div>
+                              <div className="dp-tabular font-bold text-[#142B46] dark:text-white">
+                                ครบกำหนดทำลายวันที่ {retention.eligibleDateTh}
+                              </div>
+                              {retention.daysRemaining !== null && (
+                                <span
+                                  className={`dp-tabular text-[11px] font-semibold ${
+                                    retention.isEligible
+                                      ? 'text-[#0B8E8E] dark:text-[#28C8C8]'
+                                      : 'text-[#C32B83] dark:text-[#F7B7D4]'
+                                  }`}
+                                >
+                                  {retention.isEligible
+                                    ? 'ครบกำหนดทำลายแล้ว'
+                                    : `เหลือระยะเวลาเก็บรักษาอีก ${retention.daysRemaining} วัน`}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <StatusPill status={doc.status} />
+                        </td>
+                        <td className="px-4 py-3.5 text-right">
+                          {doc.status === 'CANCELLED' && canDestroy ? (
+                            <button
+                              type="button"
+                              disabled={!retention.isEligible}
+                              onClick={() => {
+                                setDestroyTarget(doc);
+                                setDestroyNotes('');
+                                setModalError(null);
+                              }}
+                              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                                retention.isEligible
+                                  ? 'border border-[#C32B83]/50 bg-[#C32B83] text-white hover:brightness-105'
+                                  : 'cursor-not-allowed border border-[var(--dp-glass-border)] bg-[var(--dp-glass-subtle)] text-[#5C738D] opacity-60 dark:text-[#9DB2C7]'
+                              }`}
+                            >
+                              {retention.isEligible ? (
+                                <Trash2 className="h-3.5 w-3.5" />
+                              ) : (
+                                <Lock className="h-3.5 w-3.5" />
+                              )}
+                              <span>บันทึกทำลาย (DESTROYED)</span>
+                            </button>
+                          ) : (
+                            <Link
+                              href={`/documents/${doc.id}`}
+                              className="dp-glass-subtle rounded-xl px-3 py-1.5 text-xs font-semibold text-[#142B46] dark:text-white"
+                            >
+                              ดูหลักฐาน
+                            </Link>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <PaginationBar
+              page={page}
+              totalPages={totalPages}
+              total={total}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={(nextSize) => {
+                setPageSize(nextSize);
+                setPage(1);
+              }}
+            />
+          </>
         )}
       </section>
 

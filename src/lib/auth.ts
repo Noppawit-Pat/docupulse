@@ -43,8 +43,35 @@ const globalForSecret = globalThis as unknown as {
   __docupulseEphemeralSessionSecret?: string;
 };
 
-function getSessionSecret(): string {
-  const configured = process.env.SESSION_SECRET?.trim();
+function isWeakOrPlaceholderSessionSecret(secret: string): boolean {
+  if (secret.length < 32) {
+    return true;
+  }
+  if (/^0+$/.test(secret)) {
+    return true;
+  }
+  if (secret.toLowerCase().includes('replace-with-')) {
+    return true;
+  }
+  return false;
+}
+
+export function getSessionSecret(): string {
+  const configured = process.env.SESSION_SECRET?.trim() ?? '';
+  const isProdRuntime =
+    process.env.NODE_ENV === 'production' &&
+    process.env.VITEST !== 'true' &&
+    process.env.NEXT_PHASE !== 'phase-production-build';
+
+  if (isProdRuntime) {
+    if (!configured || isWeakOrPlaceholderSessionSecret(configured)) {
+      throw new Error(
+        'SESSION_SECRET must be configured in production with at least 32 non-placeholder characters'
+      );
+    }
+    return configured;
+  }
+
   if (configured) {
     return configured;
   }
@@ -198,11 +225,15 @@ export function verifySameOrigin(req: Request): NextResponse | null {
     // Ignore unparseable request URLs and fall back to Host headers.
   }
 
-  const forwardedProto = req.headers
+  const rawForwardedProto = req.headers
     .get('x-forwarded-proto')
     ?.split(',')[0]
     ?.trim()
     .toLowerCase();
+  const forwardedProto =
+    rawForwardedProto === 'http' || rawForwardedProto === 'https'
+      ? rawForwardedProto
+      : undefined;
   const effectiveProto = forwardedProto || reqProtocol;
 
   const forwardedHost = req.headers.get('x-forwarded-host')?.split(',')[0]?.trim();

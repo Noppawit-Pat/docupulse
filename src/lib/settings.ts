@@ -129,35 +129,55 @@ export async function updateAppSettings(
     throw new WorkflowError(400, 'กรุณาระบุข้อมูลการตั้งค่าที่ต้องการบันทึก');
   }
 
-  const current = await getAppSettings(opts?.dataDir);
-  const mergedCandidate = {
-    maxUploadSizeMb:
-      raw.maxUploadSizeMb !== undefined ? raw.maxUploadSizeMb : current.maxUploadSizeMb,
-    reviewReminderDays:
-      raw.reviewReminderDays !== undefined
-        ? raw.reviewReminderDays
-        : current.reviewReminderDays,
-    retentionYears:
-      raw.retentionYears !== undefined &&
-      typeof raw.retentionYears === 'object' &&
-      raw.retentionYears !== null &&
-      !Array.isArray(raw.retentionYears)
-        ? { ...current.retentionYears, ...(raw.retentionYears as Record<string, unknown>) }
-        : raw.retentionYears !== undefined
-          ? raw.retentionYears
-          : current.retentionYears,
-  };
-
-  const parsed = settingsUpdateSchema.safeParse(mergedCandidate);
-  if (!parsed.success) {
-    throw new WorkflowError(400, formatZodErrorThai(parsed.error));
-  }
-
-  const next = parsed.data;
+  await ensureDatabaseReady(opts?.dataDir);
   const db = getDb(opts?.dataDir);
   const nowIso = new Date().toISOString();
 
-  await db.transaction(async (tx) => {
+  return await db.transaction(async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(appSettings)
+      .where(eq(appSettings.id, 1))
+      .limit(1);
+
+    const currentUpdatedAt = row?.updatedAt ?? nowIso;
+    const current: AppSettingsRecord = {
+      maxUploadSizeMb:
+        row && row.maxUploadSizeMb >= 1 && row.maxUploadSizeMb <= 500
+          ? row.maxUploadSizeMb
+          : DEFAULT_APP_SETTINGS.maxUploadSizeMb,
+      reviewReminderDays: parseReviewReminderDays(row?.reviewReminderDaysJson),
+      retentionYears: parseRetentionYears(row?.retentionYearsJson),
+      updatedById: row?.updatedById ?? null,
+      updatedAt: currentUpdatedAt,
+      updatedAtTh: formatBuddhistDateTime(currentUpdatedAt),
+    };
+
+    const mergedCandidate = {
+      maxUploadSizeMb:
+        raw.maxUploadSizeMb !== undefined ? raw.maxUploadSizeMb : current.maxUploadSizeMb,
+      reviewReminderDays:
+        raw.reviewReminderDays !== undefined
+          ? raw.reviewReminderDays
+          : current.reviewReminderDays,
+      retentionYears:
+        raw.retentionYears !== undefined &&
+        typeof raw.retentionYears === 'object' &&
+        raw.retentionYears !== null &&
+        !Array.isArray(raw.retentionYears)
+          ? { ...current.retentionYears, ...(raw.retentionYears as Record<string, unknown>) }
+          : raw.retentionYears !== undefined
+            ? raw.retentionYears
+            : current.retentionYears,
+    };
+
+    const parsed = settingsUpdateSchema.safeParse(mergedCandidate);
+    if (!parsed.success) {
+      throw new WorkflowError(400, formatZodErrorThai(parsed.error));
+    }
+
+    const next = parsed.data;
+
     await tx
       .insert(appSettings)
       .values({
@@ -198,14 +218,14 @@ export async function updateAppSettings(
       ipAddress: opts?.ipAddress ?? null,
       createdAt: nowIso,
     });
-  });
 
-  return {
-    maxUploadSizeMb: next.maxUploadSizeMb,
-    reviewReminderDays: next.reviewReminderDays,
-    retentionYears: next.retentionYears,
-    updatedById: actor.id,
-    updatedAt: nowIso,
-    updatedAtTh: formatBuddhistDateTime(nowIso),
-  };
+    return {
+      maxUploadSizeMb: next.maxUploadSizeMb,
+      reviewReminderDays: next.reviewReminderDays,
+      retentionYears: next.retentionYears,
+      updatedById: actor.id,
+      updatedAt: nowIso,
+      updatedAtTh: formatBuddhistDateTime(nowIso),
+    };
+  });
 }
