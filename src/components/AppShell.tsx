@@ -1,6 +1,14 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -8,6 +16,7 @@ import {
   BadgeCheck,
   BellRing,
   BookOpenCheck,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
@@ -16,6 +25,7 @@ import {
   FileSpreadsheet,
   HelpCircle,
   History,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -25,9 +35,11 @@ import {
   Settings,
   ShieldCheck,
   Sun,
+  User,
   Users,
   X,
 } from 'lucide-react';
+import { ChangePasswordModal } from '@/components/ChangePasswordModal';
 import { DocuPulseLogo } from '@/components/DocuPulseLogo';
 import { GlobalSearchModal } from '@/components/GlobalSearchModal';
 import { useTheme } from '@/components/ThemeProvider';
@@ -134,7 +146,10 @@ export function AppShell({ user, children }: AppShellProps) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement | null>(null);
 
   const permissions = useMemo(() => resolveUserPermissions(user), [user]);
   const hasPerm = useCallback(
@@ -168,6 +183,30 @@ export function AppShell({ user, children }: AppShellProps) {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
+
+  useEffect(() => {
+    setUserMenuOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!userMenuOpen) return;
+    const onMouseDown = (e: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setUserMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setUserMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [userMenuOpen]);
 
   const handleToggleCollapse = () => {
     setCollapsed((prev) => {
@@ -209,6 +248,11 @@ export function AppShell({ user, children }: AppShellProps) {
     }
     return links;
   }, [canManageUsers, canManageRbac, canAccessSettings]);
+
+  const isAdminRouteActive = useMemo(
+    () => adminLinks.some((item) => isRouteActive(pathname, item.href)),
+    [adminLinks, pathname]
+  );
 
   return (
     <CurrentUserContext.Provider value={{ user, permissions, hasPerm }}>
@@ -294,44 +338,6 @@ export function AppShell({ user, children }: AppShellProps) {
               ))}
             </nav>
           </div>
-
-          <div className="mt-3 space-y-1 border-t border-[var(--dp-glass-border)] pt-3">
-            {adminLinks.map((item) => {
-              const active = isRouteActive(pathname, item.href);
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  title={item.label}
-                  aria-label={item.label}
-                  className={`flex items-center rounded-xl py-2 text-[13px] font-medium transition ${
-                    collapsed ? 'justify-center px-2' : 'gap-2.5 px-2.5'
-                  } ${
-                    active
-                      ? 'bg-[#12A6A0]/15 font-semibold text-[#0B8E8E] ring-1 ring-[#12A6A0]/35 dark:bg-[#12A6A0]/25 dark:text-[#28C8C8]'
-                      : 'text-[#39516E] hover:bg-[var(--dp-surface-hover)] hover:text-[#142B46] dark:text-[#E8EDF2] dark:hover:text-white'
-                  }`}
-                >
-                  <Icon className="h-[18px] w-[18px] shrink-0" />
-                  {!collapsed && <span className="truncate">{item.label}</span>}
-                </Link>
-              );
-            })}
-
-            <button
-              type="button"
-              onClick={() => setManualOpen(true)}
-              title="คู่มือการใช้งานย่อ"
-              aria-label="คู่มือการใช้งานย่อ"
-              className={`flex w-full items-center rounded-xl py-2 text-[13px] font-medium text-[#39516E] transition hover:bg-[var(--dp-surface-hover)] hover:text-[#142B46] dark:text-[#E8EDF2] dark:hover:text-white ${
-                collapsed ? 'justify-center px-2' : 'gap-2.5 px-2.5'
-              }`}
-            >
-              <HelpCircle className="h-[18px] w-[18px] shrink-0 text-[#2E6BC6] dark:text-[#68A2F7]" />
-              {!collapsed && <span className="truncate">คู่มือการใช้งานย่อ</span>}
-            </button>
-          </div>
         </aside>
 
         {/* Main Content Column */}
@@ -395,25 +401,135 @@ export function AppShell({ user, children }: AppShellProps) {
                   )}
                 </button>
 
-                <div className="dp-glass-subtle hidden items-center gap-2 rounded-xl px-3 py-1.5 sm:flex">
-                  <div className="text-right leading-tight">
-                    <div className="max-w-[140px] truncate text-xs font-semibold text-[#142B46] dark:text-white">
-                      {user.fullName}
-                    </div>
-                    <div className="text-[10.5px] font-medium text-[#0B8E8E] dark:text-[#28C8C8]">
-                      {user.roleName ?? user.role}
-                    </div>
-                  </div>
+                <div ref={userMenuRef} className="relative">
                   <button
                     type="button"
-                    onClick={handleLogout}
-                    disabled={loggingOut}
-                    aria-label="ออกจากระบบ"
-                    title="ออกจากระบบ"
-                    className="rounded-lg p-1.5 text-[#5C738D] transition hover:bg-[#C32B83]/10 hover:text-[#C32B83] dark:text-[#9DB2C7] dark:hover:text-[#F7B7D4]"
+                    data-testid="user-menu-button"
+                    onClick={() => setUserMenuOpen((prev) => !prev)}
+                    aria-haspopup="menu"
+                    aria-expanded={userMenuOpen}
+                    aria-label="เมนูผู้ใช้งาน"
+                    className={`dp-glass-subtle inline-flex items-center gap-2 rounded-xl px-2.5 py-1.5 transition hover:border-[#12A6A0] sm:px-3 ${
+                      userMenuOpen || isAdminRouteActive
+                        ? 'border-[#12A6A0] ring-2 ring-[#12A6A0]/20'
+                        : ''
+                    }`}
                   >
-                    <LogOut className="h-4 w-4" />
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#12A6A0]/15 text-[#0B8E8E] dark:bg-[#12A6A0]/25 dark:text-[#28C8C8]">
+                      <User className="h-4 w-4" />
+                    </span>
+                    <div className="hidden text-left leading-tight sm:block">
+                      <div className="max-w-[140px] truncate text-xs font-semibold text-[#142B46] dark:text-white">
+                        {user.fullName}
+                      </div>
+                      <div className="text-[10.5px] font-medium text-[#0B8E8E] dark:text-[#28C8C8]">
+                        {user.roleName ?? user.role}
+                      </div>
+                    </div>
+                    <ChevronDown
+                      className={`h-4 w-4 shrink-0 text-[#5C738D] transition-transform duration-150 dark:text-[#9DB2C7] ${
+                        userMenuOpen ? 'rotate-180 text-[#12A6A0]' : ''
+                      }`}
+                    />
                   </button>
+
+                  {userMenuOpen && (
+                    <div
+                      role="menu"
+                      aria-label="เมนูผู้ใช้งาน"
+                      data-testid="user-menu-dropdown"
+                      className="dp-glass-elevated absolute right-0 top-full z-50 mt-2 w-64 origin-top-right rounded-2xl p-2 shadow-xl"
+                    >
+                      <div className="rounded-xl bg-[var(--dp-glass-subtle)] px-3 py-2.5">
+                        <div className="truncate text-xs font-bold text-[#142B46] dark:text-white">
+                          {user.fullName}
+                        </div>
+                        <div className="mt-0.5 truncate text-[11px] text-[#5C738D] dark:text-[#9DB2C7]">
+                          @{user.username}
+                          {user.department ? ` · ${user.department}` : ''}
+                        </div>
+                        <span className="mt-1.5 inline-flex items-center rounded-md bg-[#12A6A0]/15 px-2 py-0.5 text-[10.5px] font-semibold text-[#0B8E8E] dark:bg-[#12A6A0]/25 dark:text-[#28C8C8]">
+                          {user.roleName ?? user.role}
+                        </span>
+                      </div>
+
+                      <div className="mt-1.5 space-y-0.5">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setUserMenuOpen(false);
+                            setChangePasswordOpen(true);
+                          }}
+                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium text-[#39516E] transition hover:bg-[var(--dp-surface-hover)] hover:text-[#142B46] dark:text-[#E8EDF2] dark:hover:text-white"
+                        >
+                          <KeyRound className="h-4 w-4 shrink-0 text-[#12A6A0]" />
+                          <span>เปลี่ยนรหัสผ่าน</span>
+                        </button>
+                      </div>
+
+                      {adminLinks.length > 0 && (
+                        <div className="mt-1.5 border-t border-[var(--dp-glass-border)] pt-1.5">
+                          <p className="px-3 py-1 text-[10.5px] font-semibold tracking-wider text-[#5C738D] dark:text-[#9DB2C7]">
+                            ผู้ดูแลระบบ
+                          </p>
+                          <div className="space-y-0.5">
+                            {adminLinks.map((item) => {
+                              const active = isRouteActive(pathname, item.href);
+                              const Icon = item.icon;
+                              return (
+                                <Link
+                                  key={item.href}
+                                  href={item.href}
+                                  role="menuitem"
+                                  onClick={() => setUserMenuOpen(false)}
+                                  className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium transition ${
+                                    active
+                                      ? 'bg-[#12A6A0]/15 font-semibold text-[#0B8E8E] ring-1 ring-[#12A6A0]/35 dark:bg-[#12A6A0]/25 dark:text-[#28C8C8]'
+                                      : 'text-[#39516E] hover:bg-[var(--dp-surface-hover)] hover:text-[#142B46] dark:text-[#E8EDF2] dark:hover:text-white'
+                                  }`}
+                                >
+                                  <Icon className="h-4 w-4 shrink-0" />
+                                  <span className="truncate">{item.label}</span>
+                                </Link>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="mt-1.5 border-t border-[var(--dp-glass-border)] pt-1.5">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setUserMenuOpen(false);
+                            setManualOpen(true);
+                          }}
+                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium text-[#39516E] transition hover:bg-[var(--dp-surface-hover)] hover:text-[#142B46] dark:text-[#E8EDF2] dark:hover:text-white"
+                        >
+                          <HelpCircle className="h-4 w-4 shrink-0 text-[#2E6BC6] dark:text-[#68A2F7]" />
+                          <span>คู่มือการใช้งานย่อ</span>
+                        </button>
+                      </div>
+
+                      <div className="mt-1.5 border-t border-[var(--dp-glass-border)] pt-1.5">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled={loggingOut}
+                          onClick={() => {
+                            setUserMenuOpen(false);
+                            handleLogout();
+                          }}
+                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-semibold text-[#C32B83] transition hover:bg-[#C32B83]/10 disabled:opacity-50 dark:text-[#F7B7D4] dark:hover:bg-[#C32B83]/20"
+                        >
+                          <LogOut className="h-4 w-4 shrink-0" />
+                          <span>ออกจากระบบ</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -585,7 +701,18 @@ export function AppShell({ user, children }: AppShellProps) {
                   </div>
                 )}
 
-                <div className="flex items-center justify-between gap-2 border-t border-[var(--dp-glass-border)] pt-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--dp-glass-border)] pt-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      setChangePasswordOpen(true);
+                    }}
+                    className="dp-glass-subtle flex flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold text-[#142B46] dark:text-white"
+                  >
+                    <KeyRound className="h-4 w-4 text-[#12A6A0]" />
+                    <span>เปลี่ยนรหัสผ่าน</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -601,7 +728,7 @@ export function AppShell({ user, children }: AppShellProps) {
                     type="button"
                     onClick={handleLogout}
                     disabled={loggingOut}
-                    className="flex items-center justify-center gap-1.5 rounded-xl border border-[#C32B83]/35 bg-[#F7B7D4]/25 px-4 py-2.5 text-xs font-semibold text-[#C32B83] dark:text-[#F7B7D4]"
+                    className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#C32B83]/35 bg-[#F7B7D4]/25 px-4 py-2.5 text-xs font-semibold text-[#C32B83] dark:text-[#F7B7D4]"
                   >
                     <LogOut className="h-4 w-4" />
                     <span>ออกจากระบบ</span>
@@ -708,6 +835,12 @@ export function AppShell({ user, children }: AppShellProps) {
           open={searchOpen}
           onClose={() => setSearchOpen(false)}
           canCreate={canCreateDoc}
+        />
+
+        <ChangePasswordModal
+          open={changePasswordOpen}
+          onClose={() => setChangePasswordOpen(false)}
+          user={{ fullName: user.fullName, username: user.username }}
         />
       </div>
     </CurrentUserContext.Provider>

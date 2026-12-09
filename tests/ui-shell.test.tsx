@@ -109,15 +109,25 @@ describe('DocuPulse UI shell: Light default, theme toggle, collapsible sidebar, 
       expect(link).not.toBeNull();
     }
 
-    // Quick Manual modal accessible from sidebar
-    fireEvent.click(screen.getByRole('button', { name: /คู่มือการใช้งานย่อ/i }));
+    // Bottom-left sidebar footer items moved into the top-right User Menu
+    expect(sidebar.querySelector('a[href="/admin/users"]')).toBeNull();
+    expect(sidebar.querySelector('a[href="/admin/rbac"]')).toBeNull();
+    expect(sidebar.querySelector('a[href="/settings"]')).toBeNull();
+    expect(within(sidebar).queryByRole('button', { name: /คู่มือการใช้งานย่อ/i })).toBeNull();
+
+    // Quick Manual modal accessible from the top-right User Menu
+    fireEvent.click(screen.getByTestId('user-menu-button'));
+    const userDropdown = screen.getByTestId('user-menu-dropdown');
+    fireEvent.click(within(userDropdown).getByRole('menuitem', { name: /คู่มือการใช้งานย่อ/i }));
+    expect(screen.queryByTestId('user-menu-dropdown')).toBeNull();
+
     const manualDialog = screen.getByRole('dialog', { name: /คู่มือการใช้งานย่อ/i });
     expect(manualDialog).toBeInTheDocument();
     fireEvent.click(within(manualDialog).getByRole('button', { name: /เข้าใจแล้ว/i }));
     expect(screen.queryByRole('dialog', { name: /คู่มือการใช้งานย่อ/i })).toBeNull();
   });
 
-  it('gates /admin/users, /admin/rbac, and /settings by RBAC permissions for ADMIN vs VIEWER vs custom roles', () => {
+  it('gates /admin/users, /admin/rbac, and /settings inside the top-right User Menu for ADMIN vs VIEWER vs custom roles', () => {
     const { rerender } = render(
       <ThemeProvider>
         <ToastProvider>
@@ -138,9 +148,18 @@ describe('DocuPulse UI shell: Light default, theme toggle, collapsible sidebar, 
     );
 
     const adminSidebar = screen.getByTestId('desktop-sidebar');
-    expect(adminSidebar.querySelector('a[href="/admin/users"]')).not.toBeNull();
-    expect(adminSidebar.querySelector('a[href="/admin/rbac"]')).not.toBeNull();
-    expect(adminSidebar.querySelector('a[href="/settings"]')).not.toBeNull();
+    expect(adminSidebar.querySelector('a[href="/admin/users"]')).toBeNull();
+    expect(adminSidebar.querySelector('a[href="/admin/rbac"]')).toBeNull();
+    expect(adminSidebar.querySelector('a[href="/settings"]')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('user-menu-button'));
+    const adminMenu = screen.getByTestId('user-menu-dropdown');
+    expect(adminMenu.querySelector('a[href="/admin/users"]')).not.toBeNull();
+    expect(adminMenu.querySelector('a[href="/admin/rbac"]')).not.toBeNull();
+    expect(adminMenu.querySelector('a[href="/settings"]')).not.toBeNull();
+    expect(within(adminMenu).getByRole('menuitem', { name: /เปลี่ยนรหัสผ่าน/i })).toBeInTheDocument();
+    expect(within(adminMenu).getByRole('menuitem', { name: /คู่มือการใช้งานย่อ/i })).toBeInTheDocument();
+    expect(within(adminMenu).getByRole('menuitem', { name: /ออกจากระบบ/i })).toBeInTheDocument();
 
     rerender(
       <ThemeProvider>
@@ -166,7 +185,14 @@ describe('DocuPulse UI shell: Light default, theme toggle, collapsible sidebar, 
     expect(viewerSidebar.querySelector('a[href="/admin/users"]')).toBeNull();
     expect(viewerSidebar.querySelector('a[href="/admin/rbac"]')).toBeNull();
     expect(viewerSidebar.querySelector('a[href="/settings"]')).toBeNull();
-    expect(screen.getByRole('button', { name: /คู่มือการใช้งานย่อ/i })).toBeInTheDocument();
+
+    const viewerMenu = screen.getByTestId('user-menu-dropdown');
+    expect(viewerMenu.querySelector('a[href="/admin/users"]')).toBeNull();
+    expect(viewerMenu.querySelector('a[href="/admin/rbac"]')).toBeNull();
+    expect(viewerMenu.querySelector('a[href="/settings"]')).toBeNull();
+    expect(within(viewerMenu).getByRole('menuitem', { name: /เปลี่ยนรหัสผ่าน/i })).toBeInTheDocument();
+    expect(within(viewerMenu).getByRole('menuitem', { name: /คู่มือการใช้งานย่อ/i })).toBeInTheDocument();
+    expect(within(viewerMenu).getByRole('menuitem', { name: /ออกจากระบบ/i })).toBeInTheDocument();
 
     rerender(
       <ThemeProvider>
@@ -190,9 +216,12 @@ describe('DocuPulse UI shell: Light default, theme toggle, collapsible sidebar, 
 
     const customSidebar = screen.getByTestId('desktop-sidebar');
     expect(customSidebar.querySelector('a[href="/in-progress"]')).toBeNull();
-    expect(customSidebar.querySelector('a[href="/admin/rbac"]')).not.toBeNull();
-    expect(customSidebar.querySelector('a[href="/admin/users"]')).toBeNull();
-    expect(customSidebar.querySelector('a[href="/settings"]')).toBeNull();
+    expect(customSidebar.querySelector('a[href="/admin/rbac"]')).toBeNull();
+
+    const customMenu = screen.getByTestId('user-menu-dropdown');
+    expect(customMenu.querySelector('a[href="/admin/rbac"]')).not.toBeNull();
+    expect(customMenu.querySelector('a[href="/admin/users"]')).toBeNull();
+    expect(customMenu.querySelector('a[href="/settings"]')).toBeNull();
   });
 
   it('opens mobile all-menus drawer containing all 9 modules', () => {
@@ -929,5 +958,161 @@ describe('DocuPulse UI shell: Light default, theme toggle, collapsible sidebar, 
       expect(view2.container.querySelectorAll('.dp-skeleton')).toHaveLength(0);
     });
     expect(screen.getByText('WI-PRIOR-001')).toBeInTheDocument();
+  });
+
+  it('closes User Menu on Escape or outside click, validates and submits ChangePasswordModal, and logs out via User Menu', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 400,
+        json: async () => ({ error: 'รหัสผ่านปัจจุบันไม่ถูกต้อง' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: true }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: true }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <ThemeProvider>
+        <ToastProvider>
+          <AppShell
+            user={{
+              id: 'u-1',
+              username: 'editor',
+              fullName: 'Document Editor',
+              department: 'Chemistry',
+              role: 'EDITOR_REVIEWER',
+              roleName: 'ผู้จัดทำ/ทบทวน',
+              canDownload: true,
+              mustChangePassword: false,
+            }}
+          >
+            <div data-testid="outside-area">Body Content</div>
+          </AppShell>
+        </ToastProvider>
+      </ThemeProvider>
+    );
+
+    // 1. Escape closes User Menu
+    const userBtn = screen.getByTestId('user-menu-button');
+    fireEvent.click(userBtn);
+    expect(screen.getByTestId('user-menu-dropdown')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('user-menu-dropdown')).toBeNull();
+
+    // 2. Outside mousedown closes User Menu
+    fireEvent.click(userBtn);
+    expect(screen.getByTestId('user-menu-dropdown')).toBeInTheDocument();
+    fireEvent.mouseDown(screen.getByTestId('outside-area'));
+    expect(screen.queryByTestId('user-menu-dropdown')).toBeNull();
+
+    // 3. Open ChangePasswordModal from User Menu
+    fireEvent.click(userBtn);
+    fireEvent.click(
+      within(screen.getByTestId('user-menu-dropdown')).getByRole('menuitem', {
+        name: /เปลี่ยนรหัสผ่าน/i,
+      })
+    );
+    expect(screen.queryByTestId('user-menu-dropdown')).toBeNull();
+
+    const modal = screen.getByRole('dialog', { name: /เปลี่ยนรหัสผ่าน/i });
+    expect(modal).toBeInTheDocument();
+
+    const currentInput = within(modal).getByLabelText(/^รหัสผ่านปัจจุบัน$/i);
+    const newInput = within(modal).getByLabelText(/^รหัสผ่านใหม่/i);
+    const confirmInput = within(modal).getByLabelText(/^ยืนยันรหัสผ่านใหม่$/i);
+    const submitBtn = within(modal).getByRole('button', { name: /บันทึกรหัสผ่านใหม่/i });
+
+    // Client-side validation: < 8 chars
+    fireEvent.change(currentInput, { target: { value: 'OldPass123!' } });
+    fireEvent.change(newInput, { target: { value: 'short' } });
+    fireEvent.change(confirmInput, { target: { value: 'short' } });
+    fireEvent.click(submitBtn);
+    expect(within(modal).getByRole('alert')).toHaveTextContent('รหัสผ่านใหม่ต้องมีอย่างน้อย 8 ตัวอักษร');
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Client-side validation: whitespace-only
+    fireEvent.change(newInput, { target: { value: '        ' } });
+    fireEvent.change(confirmInput, { target: { value: '        ' } });
+    fireEvent.click(submitBtn);
+    expect(within(modal).getByRole('alert')).toHaveTextContent('รหัสผ่านใหม่ต้องไม่เป็นช่องว่างทั้งหมด');
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Client-side validation: same as current
+    fireEvent.change(newInput, { target: { value: 'OldPass123!' } });
+    fireEvent.change(confirmInput, { target: { value: 'OldPass123!' } });
+    fireEvent.click(submitBtn);
+    expect(within(modal).getByRole('alert')).toHaveTextContent(
+      'รหัสผ่านใหม่ต้องแตกต่างจากรหัสผ่านปัจจุบัน'
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Client-side validation: mismatched confirm
+    fireEvent.change(newInput, { target: { value: 'NewStrongPass#2569' } });
+    fireEvent.change(confirmInput, { target: { value: 'MismatchPass#2569' } });
+    fireEvent.click(submitBtn);
+    expect(within(modal).getByRole('alert')).toHaveTextContent(
+      'รหัสผ่านใหม่และการยืนยันรหัสผ่านไม่ตรงกัน'
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Server 400 error shows alert and keeps modal open
+    fireEvent.change(confirmInput, { target: { value: 'NewStrongPass#2569' } });
+    fireEvent.click(submitBtn);
+    expect(await within(modal).findByRole('alert')).toHaveTextContent('รหัสผ่านปัจจุบันไม่ถูกต้อง');
+    expect(screen.getByRole('dialog', { name: /เปลี่ยนรหัสผ่าน/i })).toBeInTheDocument();
+
+    // Valid submission POSTs, closes modal, calls refreshMock, and clears inputs on reopen
+    fireEvent.click(submitBtn);
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: /เปลี่ยนรหัสผ่าน/i })).toBeNull();
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/auth/change-password',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          currentPassword: 'OldPass123!',
+          newPassword: 'NewStrongPass#2569',
+        }),
+      })
+    );
+    expect(refreshMock).toHaveBeenCalled();
+
+    // Reopen modal and verify inputs were cleared
+    fireEvent.click(userBtn);
+    fireEvent.click(
+      within(screen.getByTestId('user-menu-dropdown')).getByRole('menuitem', {
+        name: /เปลี่ยนรหัสผ่าน/i,
+      })
+    );
+    const reopenedModal = screen.getByRole('dialog', { name: /เปลี่ยนรหัสผ่าน/i });
+    expect(within(reopenedModal).getByLabelText(/^รหัสผ่านปัจจุบัน$/i)).toHaveValue('');
+    expect(within(reopenedModal).getByLabelText(/^รหัสผ่านใหม่/i)).toHaveValue('');
+    expect(within(reopenedModal).getByLabelText(/^ยืนยันรหัสผ่านใหม่$/i)).toHaveValue('');
+    fireEvent.click(within(reopenedModal).getByRole('button', { name: /ยกเลิก/i }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: /เปลี่ยนรหัสผ่าน/i })).toBeNull();
+    });
+
+    // 4. Logout via User Menu
+    fireEvent.click(userBtn);
+    fireEvent.click(
+      within(screen.getByTestId('user-menu-dropdown')).getByRole('menuitem', {
+        name: /ออกจากระบบ/i,
+      })
+    );
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith('/api/auth/logout', { method: 'POST' });
+      expect(pushMock).toHaveBeenCalledWith('/login');
+    });
   });
 });

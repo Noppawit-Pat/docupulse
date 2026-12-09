@@ -286,7 +286,7 @@ describe('self-hosted Thai font PDF export engine & reports / audit log APIs', (
         summary: 'ทำลายเอกสารที่ครบกำหนดเก็บรักษา PM-BBK-005',
         metadataJson: JSON.stringify({ docNumber: 'PM-BBK-005' }),
         ipAddress: '10.0.0.15',
-        createdAt: '2026-12-09T18:30:00.000Z', // 10/12/2569 01:30 in Asia/Bangkok
+        createdAt: '2025-12-09T18:30:00.000Z', // 10/12/2568 01:30 in Asia/Bangkok
       },
       {
         id: 'rep-audit-download-denied',
@@ -664,10 +664,10 @@ describe('self-hosted Thai font PDF export engine & reports / audit log APIs', (
     expect(filteredBody.items[0]?.revisionNo).toBe('01');
     expect(filteredBody.items[0]?.effectiveDateTh).toBe('09/12/2569');
 
-    // 4. audit-log filtered by Bangkok date 10/12/2569 matches 2026-12-09T18:30:00.000Z (10/12/2569 01:30 BKK)
+    // 4. audit-log filtered by Bangkok date 10/12/2568 matches 2025-12-09T18:30:00.000Z (10/12/2568 01:30 BKK)
     const auditBkkRes = await reportsGet(
       new Request(
-        'http://localhost:3000/api/reports?kind=audit-log&fromDate=10/12/2569&toDate=10/12/2569',
+        'http://localhost:3000/api/reports?kind=audit-log&fromDate=10/12/2568&toDate=10/12/2568',
         { headers: { cookie: admin.cookie } }
       )
     );
@@ -678,9 +678,9 @@ describe('self-hosted Thai font PDF export engine & reports / audit log APIs', (
     };
     expect(auditBkkBody.total).toBe(1);
     expect(auditBkkBody.items[0]?.id).toBe('rep-audit-bkk-nextday');
-    expect(auditBkkBody.items[0]?.createdAtTh).toBe('10/12/2569 01:30');
+    expect(auditBkkBody.items[0]?.createdAtTh).toBe('10/12/2568 01:30');
 
-    // audit-log action filter & Buddhist Era q search (10/12/2569 Bangkok)
+    // audit-log action filter & Buddhist Era q search (10/12/2568 Bangkok)
     const auditActionRes = await reportsGet(
       new Request('http://localhost:3000/api/reports?kind=audit-log&action=DOWNLOAD_DENIED', {
         headers: { cookie: admin.cookie },
@@ -693,7 +693,7 @@ describe('self-hosted Thai font PDF export engine & reports / audit log APIs', (
     expect(auditActionBody.items.some((i) => i.id === 'rep-audit-download-denied')).toBe(true);
 
     const auditSearchDateRes = await reportsGet(
-      new Request('http://localhost:3000/api/reports?kind=audit-log&q=10/12/2569', {
+      new Request('http://localhost:3000/api/reports?kind=audit-log&q=10/12/2568', {
         headers: { cookie: admin.cookie },
       })
     );
