@@ -1,0 +1,21 @@
+# DocuPulse Windows LAN HTTPS Reverse Proxy (Caddy v2)
+# Serves HTTPS on :443 using Caddy's local internal CA (root.crt), redirects HTTP :80 -> HTTPS,
+# and forwards all traffic to the local Next.js standalone server on 127.0.0.1:3000.
+
+:80 {
+    redir https://{host}{uri} permanent
+}
+
+:443 {
+    tls internal {
+        on_demand
+    }
+
+    encode zstd gzip
+
+    reverse_proxy 127.0.0.1:3000 {
+        header_up X-Forwarded-Proto https
+        header_up X-Forwarded-Host {host}
+        header_up X-Real-IP {remote_host}
+    }
+}

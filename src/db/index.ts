@@ -380,7 +380,7 @@ function getRegistry(): Map<string, DbEntry> {
 }
 
 export function resolveDataDir(dataDir?: string): string {
-  return path.resolve(dataDir ?? process.env.DATA_DIR ?? './data');
+  return path.resolve(/*turbopackIgnore: true*/ dataDir ?? process.env.DATA_DIR ?? './data');
 }
 
 export function getDbPath(dataDir?: string): string {

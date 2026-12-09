@@ -1,0 +1,55 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: docupulse-app
+    restart: unless-stopped
+    # Bound to loopback for Synology Control Panel Reverse Proxy on the same NAS.
+    # If your reverse proxy runs on another host, change to "${APP_PORT:-3000}:3000" or bind the NAS LAN IP.
+    ports:
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
+    volumes:
+      - ${DATA_DIR_HOST:-./data}:/app/data
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOST: 0.0.0.0
+      HOSTNAME: 0.0.0.0
+      TZ: ${TZ:-Asia/Bangkok}
+      DATA_DIR: /app/data
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env}
+      FILE_ENCRYPTION_KEY: ${FILE_ENCRYPTION_KEY:?Set FILE_ENCRYPTION_KEY in .env}
+      APP_BASE_URL: ${APP_BASE_URL:-https://localhost}
+      SESSION_IDLE_MINUTES: ${SESSION_IDLE_MINUTES:-60}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      INITIAL_ADMIN_USERNAME: ${INITIAL_ADMIN_USERNAME:-admin}
+      INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-ChangeMe123!}
+      INITIAL_ADMIN_FULL_NAME: ${INITIAL_ADMIN_FULL_NAME:-System Administrator}
+      INITIAL_ADMIN_EMAIL: ${INITIAL_ADMIN_EMAIL:-admin@docupulse.local}
+      INITIAL_APPROVER_USERNAME: ${INITIAL_APPROVER_USERNAME:-approver}
+      INITIAL_APPROVER_PASSWORD: ${INITIAL_APPROVER_PASSWORD:-ChangeMe123!}
+      INITIAL_APPROVER_FULL_NAME: ${INITIAL_APPROVER_FULL_NAME:-Quality Approver}
+      INITIAL_APPROVER_EMAIL: ${INITIAL_APPROVER_EMAIL:-approver@docupulse.local}
+      INITIAL_EDITOR_USERNAME: ${INITIAL_EDITOR_USERNAME:-editor}
+      INITIAL_EDITOR_PASSWORD: ${INITIAL_EDITOR_PASSWORD:-ChangeMe123!}
+      INITIAL_EDITOR_FULL_NAME: ${INITIAL_EDITOR_FULL_NAME:-Document Editor}
+      INITIAL_EDITOR_EMAIL: ${INITIAL_EDITOR_EMAIL:-editor@docupulse.local}
+      INITIAL_VIEWER_USERNAME: ${INITIAL_VIEWER_USERNAME:-viewer}
+      INITIAL_VIEWER_PASSWORD: ${INITIAL_VIEWER_PASSWORD:-ChangeMe123!}
+      INITIAL_VIEWER_FULL_NAME: ${INITIAL_VIEWER_FULL_NAME:-Laboratory Viewer}
+      INITIAL_VIEWER_EMAIL: ${INITIAL_VIEWER_EMAIL:-viewer@docupulse.local}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+    # Single-container target memory <= 384 MB for Synology NAS Container Manager
+    mem_limit: 384m
