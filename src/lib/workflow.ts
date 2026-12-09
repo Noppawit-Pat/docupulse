@@ -450,6 +450,13 @@ export async function updateDocumentDraft(
         })
         .where(eq(documentRevisions.id, revisionId));
 
+      if (data.docNumber !== existing.docNumber) {
+        await tx
+          .update(documentWorkflowLogs)
+          .set({ docNumber: data.docNumber })
+          .where(eq(documentWorkflowLogs.revisionId, revisionId));
+      }
+
       await writeAuditLogWithDb(tx, {
         actorId: actor.id,
         actorName: actor.fullName,
@@ -458,7 +465,13 @@ export async function updateDocumentDraft(
         entityType: 'DOCUMENT_REVISION',
         entityId: revisionId,
         summary: `แก้ไขข้อมูลเอกสารฉบับร่าง: ${data.docNumber} Rev ${existing.revisionNo}`,
-        metadata: { docNumber: data.docNumber, revisionNo: existing.revisionNo },
+        metadata: {
+          docNumber: data.docNumber,
+          revisionNo: existing.revisionNo,
+          ...(data.docNumber !== existing.docNumber
+            ? { previousDocNumber: existing.docNumber }
+            : {}),
+        },
         ipAddress: opts?.ipAddress ?? null,
         createdAt: nowIso,
       });

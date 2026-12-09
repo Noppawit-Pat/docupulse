@@ -1355,4 +1355,89 @@ describe('9-state workflow, atomic publish, copy recall, Master List query, and 
       'CREATE_REVISION',
     ]);
   });
+
+  it('syncs documentWorkflowLogs.docNumber when renaming docNumber on a Rev 00 DRAFT', async () => {
+    const { admin, editor } = await setupAndAuthenticateUsers();
+
+    // 1. Create a Rev 00 DRAFT under initial docNumber
+    const createRes = await documentsPost(
+      new Request('http://localhost:3000/api/documents', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          cookie: editor.cookie,
+          origin: 'http://localhost:3000',
+        },
+        body: JSON.stringify({
+          docNumber: 'WI-OLD-001',
+          title: 'เอกสารทดสอบเปลี่ยนเลขที่',
+          docType: 'WI',
+          category: 'Microbiology',
+          effectiveDate: '09/12/2569',
+          nextReviewDate: '09/12/2570',
+        }),
+      })
+    );
+    expect(createRes.status).toBe(201);
+    const createdDoc = ((await createRes.json()) as { document: { id: string; docNumber: string } })
+      .document;
+    expect(createdDoc.docNumber).toBe('WI-OLD-001');
+
+    // 2. Rename docNumber via PATCH /api/documents/[id]
+    const renameRes = await docDetailPatch(
+      new Request(`http://localhost:3000/api/documents/${createdDoc.id}`, {
+        method: 'PATCH',
+        headers: {
+          'content-type': 'application/json',
+          cookie: editor.cookie,
+          origin: 'http://localhost:3000',
+        },
+        body: JSON.stringify({ docNumber: 'WI-NEW-001' }),
+      }),
+      { params: Promise.resolve({ id: createdDoc.id }) }
+    );
+    expect(renameRes.status).toBe(200);
+    const renamedDoc = ((await renameRes.json()) as { document: { docNumber: string } }).document;
+    expect(renamedDoc.docNumber).toBe('WI-NEW-001');
+
+    // 3. GET /api/documents/[id] workflowLogs must still include CREATE_DRAFT under the new docNumber
+    const detailRes = await docDetailGet(
+      new Request(`http://localhost:3000/api/documents/${createdDoc.id}`, {
+        headers: { cookie: admin.cookie },
+      }),
+      { params: Promise.resolve({ id: createdDoc.id }) }
+    );
+    expect(detailRes.status).toBe(200);
+    const detailBody = (await detailRes.json()) as {
+      workflowLogs: Array<{ action: string; docNumber: string; revisionId: string }>;
+    };
+    expect(detailBody.workflowLogs).toHaveLength(1);
+    expect(detailBody.workflowLogs[0]?.action).toBe('CREATE_DRAFT');
+    expect(detailBody.workflowLogs[0]?.docNumber).toBe('WI-NEW-001');
+
+    // 4. GET /api/revisions?docNumber=WI-NEW-001 includes CREATE_DRAFT; old docNumber returns empty
+    const newRevisionsRes = await revisionsGet(
+      new Request('http://localhost:3000/api/revisions?docNumber=WI-NEW-001', {
+        headers: { cookie: admin.cookie },
+      })
+    );
+    expect(newRevisionsRes.status).toBe(200);
+    const newRevisionsBody = (await newRevisionsRes.json()) as {
+      items: Array<{ action: string; docNumber: string; revisionId: string }>;
+      total: number;
+    };
+    expect(newRevisionsBody.total).toBe(1);
+    expect(newRevisionsBody.items[0]?.action).toBe('CREATE_DRAFT');
+    expect(newRevisionsBody.items[0]?.docNumber).toBe('WI-NEW-001');
+
+    const oldRevisionsRes = await revisionsGet(
+      new Request('http://localhost:3000/api/revisions?docNumber=WI-OLD-001', {
+        headers: { cookie: admin.cookie },
+      })
+    );
+    expect(oldRevisionsRes.status).toBe(200);
+    const oldRevisionsBody = (await oldRevisionsRes.json()) as { total: number; items: unknown[] };
+    expect(oldRevisionsBody.total).toBe(0);
+    expect(oldRevisionsBody.items).toHaveLength(0);
+  });
 });
