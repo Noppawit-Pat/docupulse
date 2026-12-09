@@ -33,7 +33,7 @@ import {
 } from '@/lib/dates';
 import { STATUS_LABELS_TH, type WorkflowStatus } from '@/lib/domain';
 import { DESTROYED_DOCUMENT_MESSAGE_TH } from '@/lib/file-vault';
-import { hasPermission } from '@/lib/rbac';
+import { canPerformAction, hasPermission } from '@/lib/rbac';
 import { controlledCopySchema, formatZodErrorThai } from '@/lib/validation';
 import { WorkflowError } from '@/lib/workflow';
 
@@ -875,8 +875,13 @@ export async function recordDocumentRead(
       throw new WorkflowError(410, DESTROYED_DOCUMENT_MESSAGE_TH);
     }
 
-    if (rev.status !== 'ACTIVE' && !hasPermission(actor, 'documents:view_non_active')) {
-      throw new WorkflowError(403, 'คุณไม่มีสิทธิ์เข้าถึงเอกสารที่ไม่ได้อยู่ในสถานะใช้งาน');
+    if (!canPerformAction(actor, 'VIEW_DOCUMENT', { status: rev.status as WorkflowStatus })) {
+      throw new WorkflowError(
+        403,
+        rev.status === 'ACTIVE'
+          ? 'คุณไม่มีสิทธิ์เข้าถึงเอกสารที่กำลังใช้งาน'
+          : 'คุณไม่มีสิทธิ์เข้าถึงเอกสารที่ไม่ได้อยู่ในสถานะใช้งาน'
+      );
     }
 
     await tx.insert(documentReadLogs).values({
@@ -1011,6 +1016,7 @@ export async function listReadLogs(
 
   const search = query.q?.trim();
   if (search) {
+    const bangkokDateRange = resolveBangkokDateRange(search);
     const searchClauses: SQL[] = [
       likeContains(documentRevisions.docNumber, search),
       likeContains(documentRevisions.title, search),
@@ -1018,8 +1024,11 @@ export async function listReadLogs(
       likeContains(documentReadLogs.userName, search),
       likeContains(documentReadLogs.department, search),
       likeContains(documentReadLogs.actionType, search),
-      likeContains(documentReadLogs.readAt, search),
     ];
+
+    if (!bangkokDateRange) {
+      searchClauses.push(likeContains(documentReadLogs.readAt, search));
+    }
 
     const matchingActions = READ_ACTION_TYPES.filter((code) =>
       READ_ACTION_LABELS_TH[code].includes(search)
@@ -1028,8 +1037,13 @@ export async function listReadLogs(
       searchClauses.push(inArray(documentReadLogs.actionType, matchingActions));
     }
 
-    for (const frag of normalizeDateSearchQuery(search)) {
-      searchClauses.push(likeContains(documentReadLogs.readAt, frag));
+    if (bangkokDateRange) {
+      searchClauses.push(
+        and(
+          gte(documentReadLogs.readAt, bangkokDateRange.startUtc),
+          lte(documentReadLogs.readAt, bangkokDateRange.endUtc)
+        )!
+      );
     }
 
     conditions.push(or(...searchClauses)!);

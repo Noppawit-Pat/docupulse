@@ -15,6 +15,7 @@ import {
   controlledCopies,
   documentReadLogs,
   documentRevisions,
+  roles,
   users,
 } from '../src/db/schema';
 import { seedInitialUsersIfEmpty } from '../src/db/seed';
@@ -901,5 +902,169 @@ describe('controlled copies with recall reminder and read/acknowledge logs', () 
       expect(body.error).toBe('เกิดข้อผิดพลาดภายในระบบ กรุณาลองใหม่อีกครั้ง');
       expect(body.error).not.toMatch(/SQL|EEXIST|ENOTDIR|Error:|stack/i);
     }
+  });
+
+  it('denies (403) custom role with only documents:view_non_active when recording read on an ACTIVE document', async () => {
+    const { db, editor, approver } = await setupAndAuthenticateUsers();
+    const nowIso = new Date().toISOString();
+
+    await db.insert(documentRevisions).values([
+      {
+        id: 'doc-active-rbac',
+        docNumber: 'WI-RBAC-001',
+        title: 'เอกสารใช้งานจริง',
+        revisionNo: '00',
+        docType: 'WI',
+        docSubtype: null,
+        category: 'Chemistry',
+        status: 'ACTIVE',
+        recordedById: editor.user.id,
+        recordedByName: editor.user.fullName,
+        recordedAt: nowIso,
+        effectiveDate: '2026-12-09',
+        nextReviewDate: '2027-12-09',
+        lastEditedById: editor.user.id,
+        lastEditedByName: editor.user.fullName,
+        lastEditedAt: nowIso,
+      },
+      {
+        id: 'doc-draft-rbac',
+        docNumber: 'WI-RBAC-002',
+        title: 'เอกสารฉบับร่าง',
+        revisionNo: '00',
+        docType: 'WI',
+        docSubtype: null,
+        category: 'Chemistry',
+        status: 'DRAFT',
+        recordedById: editor.user.id,
+        recordedByName: editor.user.fullName,
+        recordedAt: nowIso,
+        effectiveDate: '2026-12-09',
+        nextReviewDate: '2027-12-09',
+        lastEditedById: editor.user.id,
+        lastEditedByName: editor.user.fullName,
+        lastEditedAt: nowIso,
+      },
+    ]);
+
+    // Custom role holding ONLY documents:view_non_active (without documents:view_active)
+    await db.insert(roles).values({
+      code: 'NON_ACTIVE_ONLY',
+      name: 'Non-Active Reviewer Only',
+      description: 'Custom role without documents:view_active',
+      isSystem: false,
+      permissionsJson: JSON.stringify(['documents:view_non_active']),
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    });
+    await db.update(users).set({ role: 'NON_ACTIVE_ONLY' }).where(eq(users.id, approver.user.id));
+
+    // Direct call denied (403) on ACTIVE
+    await expect(
+      recordDocumentRead(
+        'doc-active-rbac',
+        {
+          ...approver.user,
+          role: 'NON_ACTIVE_ONLY',
+          roleName: 'Non-Active Reviewer Only',
+          email: null,
+          canDownload: false,
+          isActive: true,
+          mustChangePassword: false,
+          permissions: ['documents:view_non_active'],
+        },
+        'VIEW'
+      )
+    ).rejects.toMatchObject({ name: 'WorkflowError', status: 403 });
+
+    // POST /api/reads denied (403) on ACTIVE
+    const activeDeniedRes = await readsPost(
+      new Request('http://localhost:3000/api/reads', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          cookie: approver.cookie,
+          origin: 'http://localhost:3000',
+        },
+        body: JSON.stringify({ revisionId: 'doc-active-rbac', actionType: 'ACKNOWLEDGE' }),
+      })
+    );
+    expect(activeDeniedRes.status).toBe(403);
+
+    // POST /api/reads allowed (201) on DRAFT since custom role holds documents:view_non_active
+    const draftAllowedRes = await readsPost(
+      new Request('http://localhost:3000/api/reads', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          cookie: approver.cookie,
+          origin: 'http://localhost:3000',
+        },
+        body: JSON.stringify({ revisionId: 'doc-draft-rbac', actionType: 'VIEW' }),
+      })
+    );
+    expect(draftAllowedRes.status).toBe(201);
+  });
+
+  it('matches Asia/Bangkok calendar boundaries for late-UTC readAt timestamps in listReadLogs q date search', async () => {
+    const { db, editor } = await setupAndAuthenticateUsers();
+    const nowIso = new Date().toISOString();
+
+    await db.insert(documentRevisions).values({
+      id: 'doc-tz-1',
+      docNumber: 'QM-TZ-001',
+      title: 'เอกสารทดสอบเขตเวลา',
+      revisionNo: '00',
+      docType: 'QM',
+      docSubtype: null,
+      category: 'Management',
+      status: 'ACTIVE',
+      recordedById: editor.user.id,
+      recordedByName: editor.user.fullName,
+      recordedAt: nowIso,
+      effectiveDate: '2026-12-09',
+      nextReviewDate: '2027-12-09',
+      lastEditedById: editor.user.id,
+      lastEditedByName: editor.user.fullName,
+      lastEditedAt: nowIso,
+    });
+
+    // 2026-12-08T18:30:00.000Z == 2026-12-09 01:30 Asia/Bangkok == 09/12/2569 01:30
+    await db.insert(documentReadLogs).values({
+      id: 'read-tz-1',
+      revisionId: 'doc-tz-1',
+      userId: editor.user.id,
+      userName: editor.user.fullName,
+      department: 'Chemistry',
+      actionType: 'ACKNOWLEDGE',
+      readAt: '2026-12-08T18:30:00.000Z',
+    });
+
+    const matchBangkokDay = await listReadLogs({ q: '09/12/2569' });
+    expect(matchBangkokDay.total).toBe(1);
+    expect(matchBangkokDay.items[0]!.id).toBe('read-tz-1');
+    expect(matchBangkokDay.items[0]!.readAtTh).toBe('09/12/2569 01:30');
+
+    const noMatchPreviousUtcDay = await listReadLogs({ q: '08/12/2569' });
+    expect(noMatchPreviousUtcDay.total).toBe(0);
+
+    const apiMatchRes = await readsGet(
+      new Request(`http://localhost:3000/api/reads?q=${encodeURIComponent('09/12/2569')}`, {
+        headers: { cookie: editor.cookie },
+      })
+    );
+    expect(apiMatchRes.status).toBe(200);
+    const apiMatchJson = (await apiMatchRes.json()) as { total: number; items: Array<{ id: string }> };
+    expect(apiMatchJson.total).toBe(1);
+    expect(apiMatchJson.items[0]!.id).toBe('read-tz-1');
+
+    const apiNoMatchRes = await readsGet(
+      new Request(`http://localhost:3000/api/reads?q=${encodeURIComponent('08/12/2569')}`, {
+        headers: { cookie: editor.cookie },
+      })
+    );
+    expect(apiNoMatchRes.status).toBe(200);
+    const apiNoMatchJson = (await apiNoMatchRes.json()) as { total: number };
+    expect(apiNoMatchJson.total).toBe(0);
   });
 });
