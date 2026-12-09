@@ -35,6 +35,7 @@ export async function GET(req: Request) {
         sortDir: sortDirParam === 'asc' || sortDirParam === 'desc' ? sortDirParam : undefined,
         page: Number(searchParams.get('page')) || 1,
         pageSize: Number(searchParams.get('pageSize')) || 20,
+        includeStatusCounts: searchParams.get('includeStatusCounts') === 'true',
       },
       auth.user
     );

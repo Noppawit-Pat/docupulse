@@ -57,6 +57,7 @@ export interface DocumentQueryParams {
   sortDir?: 'asc' | 'desc';
   page?: number;
   pageSize?: number;
+  includeStatusCounts?: boolean;
 }
 
 export interface DocumentListItem extends PublicDocumentRevision {
@@ -69,6 +70,7 @@ export interface PaginatedDocumentsResult {
   page: number;
   pageSize: number;
   totalPages: number;
+  statusCounts?: Record<string, number>;
 }
 
 export type DocumentQueryViewer =
@@ -282,11 +284,14 @@ export async function queryDocuments(
   const offset = (page - 1) * pageSize;
 
   const whereClause = buildDocumentWhereClause(params, canViewNonActive);
+  const whereWithoutStatus = params.includeStatusCounts
+    ? buildDocumentWhereClause({ ...params, status: undefined }, canViewNonActive)
+    : undefined;
 
   const sortCol = (params.sortBy && SORTABLE_COLUMNS[params.sortBy]) || documentRevisions.effectiveDate;
   const sortOrder = params.sortDir === 'asc' ? asc(sortCol) : desc(sortCol);
 
-  const [countResult, rows] = await Promise.all([
+  const [countResult, rows, groupedCounts] = await Promise.all([
     options?.knownTotal !== undefined
       ? Promise.resolve([{ total: options.knownTotal }])
       : db
@@ -300,7 +305,25 @@ export async function queryDocuments(
       .orderBy(sortOrder, asc(documentRevisions.docNumber), desc(documentRevisions.revisionNo))
       .limit(pageSize)
       .offset(offset),
+    params.includeStatusCounts
+      ? db
+          .select({
+            status: documentRevisions.status,
+            count: sql<number>`COUNT(*)`,
+          })
+          .from(documentRevisions)
+          .where(whereWithoutStatus)
+          .groupBy(documentRevisions.status)
+      : Promise.resolve(null),
   ]);
+
+  let statusCounts: Record<string, number> | undefined;
+  if (groupedCounts) {
+    statusCounts = {};
+    for (const entry of groupedCounts) {
+      statusCounts[entry.status] = Number(entry.count ?? 0);
+    }
+  }
 
   const total = Number(countResult[0]?.total ?? 0);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -344,6 +367,7 @@ export async function queryDocuments(
     page,
     pageSize,
     totalPages,
+    ...(statusCounts ? { statusCounts } : {}),
   };
 }
 

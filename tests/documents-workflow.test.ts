@@ -1514,5 +1514,44 @@ describe('9-state workflow, atomic publish, copy recall, Master List query, and 
     expect(invalidRes.status).toBe(400);
     const invalidBody = (await invalidRes.json()) as { error: string };
     expect(invalidBody.error).toMatch(/รูปแบบวันที่เริ่มต้นไม่ถูกต้อง/);
+
+    // includeStatusCounts=true returns aggregated counts across all pre-active statuses even when filtering to a single stage
+    const extraDraftRes = await documentsPost(
+      new Request('http://localhost:3000/api/documents', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          cookie: editor.cookie,
+          origin: 'http://localhost:3000',
+        },
+        body: JSON.stringify({
+          docNumber: 'SD-PRE-001',
+          title: 'เอกสารร่างระหว่างดำเนินการ',
+          docType: 'SD',
+          docSubtype: 'RF',
+          category: 'Management',
+          effectiveDate: '09/12/2569',
+          nextReviewDate: '09/12/2570',
+        }),
+      })
+    );
+    expect(extraDraftRes.status).toBe(201);
+
+    const groupedRes = await documentsGet(
+      new Request(
+        'http://localhost:3000/api/documents?mode=all&status=DRAFT&includeStatusCounts=true',
+        { headers: { cookie: editor.cookie } }
+      )
+    );
+    expect(groupedRes.status).toBe(200);
+    const groupedBody = (await groupedRes.json()) as {
+      items: Array<{ docNumber: string }>;
+      total: number;
+      statusCounts?: Record<string, number>;
+    };
+    expect(groupedBody.total).toBe(1);
+    expect(groupedBody.items.map((i) => i.docNumber)).toEqual(['SD-PRE-001']);
+    expect(groupedBody.statusCounts?.DRAFT).toBe(1);
+    expect(groupedBody.statusCounts?.ACTIVE).toBe(2);
   });
 });

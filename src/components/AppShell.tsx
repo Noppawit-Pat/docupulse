@@ -10,6 +10,7 @@ import {
   BookOpenCheck,
   ChevronLeft,
   ChevronRight,
+  ClipboardList,
   Copy,
   Eye,
   FileSpreadsheet,
@@ -77,6 +78,7 @@ interface NavItem {
   href: string;
   label: string;
   icon: typeof LayoutDashboard;
+  requiresPermission?: PermissionCode;
 }
 
 const NAV_GROUPS: ReadonlyArray<{ title: string; items: readonly NavItem[] }> = [
@@ -85,6 +87,12 @@ const NAV_GROUPS: ReadonlyArray<{ title: string; items: readonly NavItem[] }> = 
     items: [
       { href: '/', label: 'แดชบอร์ด', icon: LayoutDashboard },
       { href: '/master-list', label: 'ทะเบียนเอกสาร', icon: BookOpenCheck },
+      {
+        href: '/in-progress',
+        label: 'เอกสารระหว่างดำเนินการ',
+        icon: ClipboardList,
+        requiresPermission: 'documents:view_non_active',
+      },
       { href: '/review-due', label: 'ครบกำหนดทบทวน', icon: BellRing },
     ],
   },
@@ -250,7 +258,9 @@ export function AppShell({ user, children }: AppShellProps) {
                     </p>
                   )}
                   <ul className="space-y-1">
-                    {group.items.map((item) => {
+                    {group.items
+                      .filter((item) => !item.requiresPermission || hasPerm(item.requiresPermission))
+                      .map((item) => {
                       const active = isRouteActive(pathname, item.href);
                       const Icon = item.icon;
                       return (
@@ -526,7 +536,9 @@ export function AppShell({ user, children }: AppShellProps) {
                       {group.title}
                     </p>
                     <div className="grid grid-cols-2 gap-2">
-                      {group.items.map((item) => {
+                      {group.items
+                        .filter((item) => !item.requiresPermission || hasPerm(item.requiresPermission))
+                        .map((item) => {
                         const Icon = item.icon;
                         const active = isRouteActive(pathname, item.href);
                         return (

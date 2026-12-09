@@ -95,6 +95,7 @@ describe('DocuPulse UI shell: Light default, theme toggle, collapsible sidebar, 
     const expectedRoutes = [
       '/',
       '/master-list',
+      '/in-progress',
       '/publications',
       '/revisions',
       '/copies',
@@ -161,6 +162,7 @@ describe('DocuPulse UI shell: Light default, theme toggle, collapsible sidebar, 
     );
 
     const viewerSidebar = screen.getByTestId('desktop-sidebar');
+    expect(viewerSidebar.querySelector('a[href="/in-progress"]')).toBeNull();
     expect(viewerSidebar.querySelector('a[href="/admin/users"]')).toBeNull();
     expect(viewerSidebar.querySelector('a[href="/admin/rbac"]')).toBeNull();
     expect(viewerSidebar.querySelector('a[href="/settings"]')).toBeNull();
@@ -187,6 +189,7 @@ describe('DocuPulse UI shell: Light default, theme toggle, collapsible sidebar, 
     );
 
     const customSidebar = screen.getByTestId('desktop-sidebar');
+    expect(customSidebar.querySelector('a[href="/in-progress"]')).toBeNull();
     expect(customSidebar.querySelector('a[href="/admin/rbac"]')).not.toBeNull();
     expect(customSidebar.querySelector('a[href="/admin/users"]')).toBeNull();
     expect(customSidebar.querySelector('a[href="/settings"]')).toBeNull();
@@ -216,6 +219,7 @@ describe('DocuPulse UI shell: Light default, theme toggle, collapsible sidebar, 
     const drawer = screen.getByRole('dialog', { name: /เมนูระบบควบคุมเอกสารทั้งหมด/i });
     expect(drawer).toBeInTheDocument();
     expect(drawer.querySelector('a[href="/master-list"]')).not.toBeNull();
+    expect(drawer.querySelector('a[href="/in-progress"]')).toBeNull();
     expect(drawer.querySelector('a[href="/reports"]')).not.toBeNull();
   });
 

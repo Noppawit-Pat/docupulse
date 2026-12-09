@@ -15,6 +15,7 @@ import CancellationsPage from '../src/app/(app)/cancellations/page';
 import CopiesPage from '../src/app/(app)/copies/page';
 import DocumentDetailPage from '../src/app/(app)/documents/[id]/page';
 import NewDocumentPage from '../src/app/(app)/documents/new/page';
+import InProgressDocumentsPage from '../src/app/(app)/in-progress/page';
 import PublicationsPage from '../src/app/(app)/publications/page';
 import ReadsPage from '../src/app/(app)/reads/page';
 import ReportsPage from '../src/app/(app)/reports/page';
@@ -82,6 +83,17 @@ const EDITOR_USER: AppShellUser = {
   canDownload: true,
   mustChangePassword: false,
   permissions: [...DEFAULT_ROLE_PERMISSIONS.EDITOR_REVIEWER],
+};
+
+const VIEWER_USER: AppShellUser = {
+  id: 'u-viewer',
+  username: 'viewer',
+  fullName: 'ผู้ใช้งานทั่วไป',
+  role: 'VIEWER',
+  roleName: 'ผู้ใช้งานทั่วไป',
+  canDownload: false,
+  mustChangePassword: false,
+  permissions: [...DEFAULT_ROLE_PERMISSIONS.VIEWER],
 };
 
 function renderWithShell(user: AppShellUser, node: React.ReactNode) {
@@ -1359,5 +1371,144 @@ describe('Task 10: DocumentViewer, BuddhistDateInput, DocumentForm & QMS Workflo
     fireEvent.click(screen.getByRole('button', { name: 'เปิดปฏิทินเลือกวันที่' }));
     fireEvent.click(screen.getByRole('button', { name: 'เลือกวันที่ 20/12/2569' }));
     expect(onFilterChange).toHaveBeenCalledWith('20/12/2569');
+  });
+
+  it('InProgressDocumentsPage displays pre-active documents with stage counts, stage filters, clear next-step guidance, and RBAC isolation for VIEWER', async () => {
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      if (url.includes('/api/documents?')) {
+        const isPendingReviewFilter = url.includes('status=PENDING_REVIEW') && !url.includes('status=DRAFT');
+        const items = [
+          {
+            id: 'pre-draft-nofile',
+            docNumber: 'WI-NEW-001',
+            revisionNo: '00',
+            title: 'เอกสารร่างยังไม่อัปโหลด',
+            docType: 'WI',
+            docTypeLabelTh: 'วิธีปฏิบัติงาน (WI)',
+            docSubtype: null,
+            category: 'Chemistry',
+            status: 'DRAFT',
+            hasFile: false,
+            recordedById: EDITOR_USER.id,
+            recordedByName: EDITOR_USER.fullName,
+            lastEditedAtTh: '09/12/2569 09:00',
+            rejectionReason: null,
+          },
+          {
+            id: 'pre-review-self',
+            docNumber: 'PM-OWN-002',
+            revisionNo: '00',
+            title: 'เอกสารรอทบทวนที่ตัวเองสร้าง',
+            docType: 'PM',
+            docTypeLabelTh: 'ระเบียบปฏิบัติ (PM)',
+            docSubtype: null,
+            category: 'Management',
+            status: 'PENDING_REVIEW',
+            hasFile: true,
+            recordedById: EDITOR_USER.id,
+            recordedByName: EDITOR_USER.fullName,
+            lastEditedAtTh: '09/12/2569 10:00',
+            rejectionReason: null,
+          },
+          {
+            id: 'pre-review-other',
+            docNumber: 'SOP-OTH-003',
+            revisionNo: '01',
+            title: 'เอกสารรอทบทวนของผู้อื่น',
+            docType: 'WI',
+            docTypeLabelTh: 'วิธีปฏิบัติงาน (WI)',
+            docSubtype: null,
+            category: 'Hematology',
+            status: 'PENDING_REVIEW',
+            hasFile: true,
+            recordedById: 'user-someone-else',
+            recordedByName: 'ผู้จัดทำอื่น',
+            lastEditedAtTh: '09/12/2569 11:00',
+            rejectionReason: null,
+          },
+          {
+            id: 'pre-rejected',
+            docNumber: 'FM-REJ-004',
+            revisionNo: '00',
+            title: 'แบบฟอร์มถูกตีกลับ',
+            docType: 'FM',
+            docTypeLabelTh: 'แบบฟอร์ม (FM)',
+            docSubtype: 'Internal Form',
+            category: 'Chemistry',
+            status: 'REJECTED',
+            hasFile: true,
+            recordedById: EDITOR_USER.id,
+            recordedByName: EDITOR_USER.fullName,
+            lastEditedAtTh: '09/12/2569 12:00',
+            rejectionReason: 'แก้ไขเลขตารางหน้า 2',
+          },
+        ];
+
+        const filtered = isPendingReviewFilter
+          ? items.filter((d) => d.status === 'PENDING_REVIEW')
+          : items;
+
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            items: filtered,
+            total: filtered.length,
+            page: 1,
+            pageSize: 20,
+            totalPages: 1,
+            statusCounts: {
+              DRAFT: 1,
+              PENDING_REVIEW: 2,
+              REVIEWED: 0,
+              PENDING_APPROVED: 0,
+              APPROVED: 0,
+              REJECTED: 1,
+            },
+          }),
+        };
+      }
+      return { ok: false, status: 404, json: async () => ({ error: 'Not found' }) };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    mockPathname = '/in-progress';
+    renderWithShell(EDITOR_USER, <InProgressDocumentsPage />);
+
+    expect(
+      await screen.findByText('ทะเบียนเอกสารระหว่างดำเนินการ (ก่อนประกาศใช้)')
+    ).toBeInTheDocument();
+
+    expect(await screen.findByText('WI-NEW-001')).toBeInTheDocument();
+    expect(screen.getAllByText('กรุณาอัปโหลดไฟล์แนบก่อนส่งทบทวน').length).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getAllByText('รอผู้ทบทวนท่านอื่น (ห้ามตรวจเอกสารตนเอง)').length
+    ).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('รอคุณทบทวน (ผ่าน / ตีกลับ)').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/แก้ไขเลขตารางหน้า 2/).length).toBeGreaterThanOrEqual(1);
+
+    const stageGroup = screen.getByRole('group', { name: 'กรองตามขั้นตอนก่อนประกาศใช้' });
+    expect(within(stageGroup).getByText('4')).toBeInTheDocument();
+    fireEvent.click(within(stageGroup).getByRole('button', { name: /รอทบทวน/ }));
+
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.some(
+          ([u]) =>
+            String(u).includes('status=PENDING_REVIEW') &&
+            !String(u).includes('status=DRAFT')
+        )
+      ).toBe(true);
+    });
+    await waitFor(() => {
+      expect(screen.queryByText('WI-NEW-001')).toBeNull();
+    });
+    expect(screen.getByText('SOP-OTH-003')).toBeInTheDocument();
+
+    cleanup();
+
+    // VIEWER cannot access /in-progress
+    renderWithShell(VIEWER_USER, <InProgressDocumentsPage />);
+    expect(await screen.findByText(/ไม่มีสิทธิ์เข้าถึง/i)).toBeInTheDocument();
   });
 });
