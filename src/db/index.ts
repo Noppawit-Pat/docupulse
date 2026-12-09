@@ -61,11 +61,36 @@ interface ConnectionWaiter {
   reject: (err: Error) => void;
 }
 
+function isReadOnlySql(sqlText: string): boolean {
+  let trimmed = sqlText.trimStart();
+  while (trimmed.startsWith('--') || trimmed.startsWith('/*')) {
+    if (trimmed.startsWith('--')) {
+      const nl = trimmed.indexOf('\n');
+      trimmed = nl === -1 ? '' : trimmed.slice(nl + 1).trimStart();
+    } else {
+      const end = trimmed.indexOf('*/');
+      trimmed = end === -1 ? '' : trimmed.slice(end + 2).trimStart();
+    }
+  }
+
+  const upper = trimmed.toUpperCase();
+  if (upper.startsWith('SELECT') || upper.startsWith('EXPLAIN') || upper.startsWith('VALUES')) {
+    return true;
+  }
+  if (upper.startsWith('PRAGMA')) {
+    return !upper.includes('=') && !/^PRAGMA\s+(WAL_CHECKPOINT|OPTIMIZE|SHRINK_MEMORY)\b/.test(upper);
+  }
+  if (upper.startsWith('WITH')) {
+    return !/\b(INSERT|UPDATE|DELETE|REPLACE)\b/.test(upper);
+  }
+  return false;
+}
+
 /**
  * Pool of single-connection `@libsql/client` handles so every pooled SQLite connection
  * receives per-connection pragmas (`foreign_keys`, `synchronous`, `busy_timeout`),
  * concurrent readers never fail with `TRANSACTION_ACTIVE` during an open transaction,
- * and interactive write transactions serialize cleanly without `SQLITE_BUSY`.
+ * and all writes (transactions and standalone DML/DDL) serialize cleanly without `SQLITE_BUSY`.
  */
 class PooledSqliteClient implements Client {
   readonly protocol = 'file';
@@ -201,27 +226,40 @@ class PooledSqliteClient implements Client {
     }
   }
 
+  private async withWriteLock<T>(fn: () => Promise<T>): Promise<T> {
+    const release = await this.txMutex.acquire();
+    try {
+      return await fn();
+    } finally {
+      release();
+    }
+  }
+
   execute(stmt: InStatement): Promise<ResultSet>;
   execute(sql: string, args?: InArgs): Promise<ResultSet>;
   execute(stmtOrSql: InStatement | string, args?: InArgs): Promise<ResultSet> {
-    return this.withConnection((conn) =>
-      typeof stmtOrSql === 'string' ? conn.execute(stmtOrSql, args) : conn.execute(stmtOrSql)
-    );
+    const sqlText = typeof stmtOrSql === 'string' ? stmtOrSql : stmtOrSql.sql;
+    const run = () =>
+      this.withConnection((conn) =>
+        typeof stmtOrSql === 'string' ? conn.execute(stmtOrSql, args) : conn.execute(stmtOrSql)
+      );
+    return isReadOnlySql(sqlText) ? run() : this.withWriteLock(run);
   }
 
   batch(
     stmts: Array<InStatement | [string, InArgs?]>,
     mode?: TransactionMode
   ): Promise<Array<ResultSet>> {
-    return this.withConnection((conn) => conn.batch(stmts, mode));
+    const run = () => this.withConnection((conn) => conn.batch(stmts, mode));
+    return mode === 'read' ? run() : this.withWriteLock(run);
   }
 
   migrate(stmts: Array<InStatement>): Promise<Array<ResultSet>> {
-    return this.withConnection((conn) => conn.migrate(stmts));
+    return this.withWriteLock(() => this.withConnection((conn) => conn.migrate(stmts)));
   }
 
   executeMultiple(sql: string): Promise<void> {
-    return this.withConnection((conn) => conn.executeMultiple(sql));
+    return this.withWriteLock(() => this.withConnection((conn) => conn.executeMultiple(sql)));
   }
 
   sync(): Promise<Replicated> {
