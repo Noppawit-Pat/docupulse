@@ -23,6 +23,7 @@ import { BuddhistDateInput } from '@/components/BuddhistDateInput';
 import { DocumentForm, validateClientUploadFile } from '@/components/DocumentForm';
 import { DocumentViewer } from '@/components/DocumentViewer';
 import { StatusPill } from '@/components/StatusPill';
+import { WorkflowStatusBar } from '@/components/WorkflowStatusBar';
 import { useToast } from '@/components/ToastProvider';
 import { ErrorRetryCard } from '@/components/WorkflowUiShared';
 import type { AuthUser } from '@/lib/auth';
@@ -423,7 +424,6 @@ export default function DocumentDetailPage() {
               <span className="dp-tabular rounded-xl bg-[#142B46]/8 px-2.5 py-1 text-xs font-bold text-[#142B46] dark:bg-white/10 dark:text-white">
                 Rev {doc.revisionNo}
               </span>
-              <StatusPill status={doc.status} size="md" />
             </div>
 
             <h1 className="mt-3 text-xl font-bold text-[#142B46] sm:text-2xl dark:text-white">
@@ -577,6 +577,8 @@ export default function DocumentDetailPage() {
             )}
           </div>
         </div>
+
+        <WorkflowStatusBar status={doc.status} className="mt-4" />
 
         {/* Contextual Workflow Guidance */}
         {doc.status === 'DRAFT' && !doc.hasFile && (

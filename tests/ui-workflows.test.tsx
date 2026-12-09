@@ -8,6 +8,7 @@ import { DocumentForm } from '../src/components/DocumentForm';
 import { DocumentViewer } from '../src/components/DocumentViewer';
 import { ThemeProvider } from '../src/components/ThemeProvider';
 import { ToastProvider } from '../src/components/ToastProvider';
+import { WorkflowStatusBar } from '../src/components/WorkflowStatusBar';
 import AdminRbacPage from '../src/app/(app)/admin/rbac/page';
 import AdminUsersPage from '../src/app/(app)/admin/users/page';
 import CancellationsPage from '../src/app/(app)/cancellations/page';
@@ -20,7 +21,7 @@ import ReportsPage from '../src/app/(app)/reports/page';
 import ReviewDuePage from '../src/app/(app)/review-due/page';
 import RevisionsPage from '../src/app/(app)/revisions/page';
 import SettingsPage from '../src/app/(app)/settings/page';
-import { DEFAULT_ROLE_PERMISSIONS, PERMISSION_CATALOG } from '../src/lib/domain';
+import { DEFAULT_ROLE_PERMISSIONS, PERMISSION_CATALOG, STATUS_LABELS_TH, WORKFLOW_STATUSES } from '../src/lib/domain';
 
 const pushMock = vi.fn();
 const refreshMock = vi.fn();
@@ -1216,5 +1217,87 @@ describe('Task 10: DocumentViewer, BuddhistDateInput, DocumentForm & QMS Workflo
     expect(await screen.findByText('FM-CHM-777')).toBeInTheDocument();
     expect(screen.getByText(/FM \(5 ปี\)/)).toBeInTheDocument();
     expect(screen.getByText(/01\/12\/2574/)).toBeInTheDocument();
+  });
+
+  it('WorkflowStatusBar renders all 9 statuses, marks prior steps completed, highlights only current status, and integrates on DocumentDetailPage', async () => {
+    const { rerender } = render(<WorkflowStatusBar status="ACTIVE" />);
+    const nav = screen.getByRole('navigation', { name: 'สถานะเอกสารทั้งหมด' });
+
+    for (const status of WORKFLOW_STATUSES) {
+      expect(within(nav).getByText(STATUS_LABELS_TH[status])).toBeInTheDocument();
+    }
+
+    const activePill = nav.querySelector('[data-status="ACTIVE"]');
+    expect(activePill).toHaveAttribute('aria-current', 'step');
+    expect(activePill).toHaveAttribute('data-step-state', 'current');
+    for (const doneStatus of ['DRAFT', 'PENDING_REVIEW', 'REVIEWED', 'PENDING_APPROVED', 'APPROVED']) {
+      const el = nav.querySelector(`[data-status="${doneStatus}"]`);
+      expect(el).toHaveAttribute('data-step-state', 'completed');
+      expect(el).not.toHaveAttribute('aria-current');
+    }
+    for (const upcomingStatus of ['CANCELLED', 'DESTROYED', 'REJECTED']) {
+      const el = nav.querySelector(`[data-status="${upcomingStatus}"]`);
+      expect(el).toHaveAttribute('data-step-state', 'upcoming');
+      expect(el).not.toHaveAttribute('aria-current');
+    }
+
+    rerender(<WorkflowStatusBar status="REJECTED" />);
+    expect(nav.querySelector('[data-status="REJECTED"]')).toHaveAttribute('aria-current', 'step');
+    expect(nav.querySelector('[data-status="REJECTED"]')).toHaveAttribute('data-step-state', 'current');
+    expect(nav.querySelector('[data-status="DRAFT"]')).toHaveAttribute('data-step-state', 'completed');
+    expect(nav.querySelector('[data-status="ACTIVE"]')).toHaveAttribute('data-step-state', 'upcoming');
+
+    cleanup();
+
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      if (url.includes('/api/settings/limits')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            maxUploadSizeMb: 25,
+            reviewReminderDays: [30, 7, 1],
+            retentionYears: { QM: 10, PM: 5, WI: 5, SD: 5, FM: 3, Other: 3 },
+          }),
+        };
+      }
+      if (url.includes('/api/documents/doc-1')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            document: {
+              id: 'doc-1',
+              docNumber: 'QM-MGT-001',
+              revisionNo: '00',
+              title: 'เอกสารทดสอบ Status Bar',
+              docType: 'QM',
+              docTypeLabelTh: 'คู่มือคุณภาพ (QM)',
+              docSubtype: null,
+              category: 'Management',
+              status: 'ACTIVE',
+              statusLabelTh: 'ใช้งาน (ACTIVE)',
+              hasFile: false,
+              recordedById: 'user-other',
+              recordedByName: 'ผู้บันทึก',
+              recordedAtTh: '09/12/2569',
+            },
+            copyDepartments: [],
+            copies: [],
+            revisionHistory: [],
+            workflowLogs: [],
+          }),
+        };
+      }
+      return { ok: false, status: 404, json: async () => ({ error: 'Not found' }) };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    mockPathname = '/documents/doc-1';
+    renderWithShell(EDITOR_USER, <DocumentDetailPage />);
+    const detailNav = await screen.findByRole('navigation', { name: 'สถานะเอกสารทั้งหมด' });
+    expect(detailNav.querySelector('[data-status="ACTIVE"]')).toHaveAttribute('aria-current', 'step');
+    expect(within(detailNav).getByText('ยกเลิก')).toBeInTheDocument();
+    expect(within(detailNav).getByText('ตีกลับแก้ไข')).toBeInTheDocument();
   });
 });
