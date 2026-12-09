@@ -181,6 +181,103 @@ describe('database schema and healthcheck', () => {
     ).rejects.toThrow();
   });
 
+  it('throws if getDb is called before ensureDatabaseReady completes', () => {
+    const dir = makeTempDir();
+    expect(() => getDb(dir)).toThrow(/ensureDatabaseReady/i);
+  });
+
+  it('serves concurrent GET /api/health reads and queued transactions without TRANSACTION_ACTIVE while an async db.transaction is open', async () => {
+    const dir = makeTempDir();
+    process.env.DATA_DIR = dir;
+    await ensureDatabaseReady(dir);
+    const db = getDb(dir);
+    const now = '2026-12-09T09:00:00.000Z';
+
+    let markTx1Started!: () => void;
+    const tx1Started = new Promise<void>((resolve) => {
+      markTx1Started = resolve;
+    });
+    let releaseTx1!: () => void;
+    const tx1Gate = new Promise<void>((resolve) => {
+      releaseTx1 = resolve;
+    });
+
+    const tx1Promise = db.transaction(async (tx) => {
+      await tx.insert(roles).values({
+        code: 'CONCURRENT_A',
+        name: 'Concurrent A',
+        description: null,
+        isSystem: false,
+        permissionsJson: '[]',
+        createdAt: now,
+        updatedAt: now,
+      });
+      markTx1Started();
+      await tx1Gate;
+    });
+
+    try {
+      await tx1Started;
+
+      // Concurrent GET /api/health must succeed immediately even before tx1Gate releases (no deadlock / no TRANSACTION_ACTIVE)
+      const healthRes = await GET();
+      expect(healthRes.status).toBe(200);
+      expect(await healthRes.json()).toEqual({ status: 'ok', db: 'connected' });
+
+      // Concurrent db.select() read on a pooled connection must also see foreign_keys = 1 and succeed without TRANSACTION_ACTIVE
+      const fkOnReader = await db.$client.execute('PRAGMA foreign_keys;');
+      expect(Number(fkOnReader.rows[0]?.foreign_keys)).toBe(1);
+
+      // Concurrent second transaction must queue cleanly and succeed once tx1 releases
+      let tx2Finished = false;
+      const tx2Promise = db.transaction(async (tx) => {
+        await tx.insert(roles).values({
+          code: 'CONCURRENT_B',
+          name: 'Concurrent B',
+          description: null,
+          isSystem: false,
+          permissionsJson: '[]',
+          createdAt: now,
+          updatedAt: now,
+        });
+        tx2Finished = true;
+      });
+
+      // Give the event loop a tick to ensure tx2 is genuinely waiting while tx1 is open
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      expect(tx2Finished).toBe(false);
+
+      releaseTx1();
+      await Promise.all([tx1Promise, tx2Promise]);
+      expect(tx2Finished).toBe(true);
+    } finally {
+      releaseTx1();
+      await Promise.allSettled([tx1Promise]);
+    }
+
+    const savedRoles = await db.select().from(roles);
+    expect(savedRoles.map((r) => r.code).sort()).toEqual(['CONCURRENT_A', 'CONCURRENT_B']);
+
+    // Verify pooled connections all enforce foreign_keys = ON
+    await expect(
+      db.insert(users).values({
+        id: 'bad-fk-user',
+        username: 'badfk',
+        fullName: 'Bad FK',
+        email: null,
+        department: null,
+        role: 'MISSING_ROLE',
+        canDownload: false,
+        isActive: true,
+        mustChangePassword: true,
+        passwordHash: 'hash',
+        failedLoginAttempts: 0,
+        createdAt: now,
+        updatedAt: now,
+      })
+    ).rejects.toThrow();
+  });
+
   it('returns 503 disconnected when the database path is unusable', async () => {
     const dir = makeTempDir();
     const blockingFile = path.join(dir, 'not-a-directory');
