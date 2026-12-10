@@ -14,6 +14,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { useLanguage } from '@/components/LanguageProvider';
 import { useToast } from '@/components/ToastProvider';
 import type { PreviewPayload, PreviewSheet } from '@/lib/preview';
 
@@ -84,8 +85,6 @@ function sanitizeClientHtml(html: string): string {
     .replace(/javascript\s*:/gi, '');
 }
 
-const DESTROYED_DEFAULT_MESSAGE = 'เอกสารฉบับนี้ถูกทำลายตามรอบระยะเวลาการเก็บรักษาแล้ว';
-
 export function DocumentViewer({
   documentId,
   status,
@@ -98,6 +97,7 @@ export function DocumentViewer({
   onAcknowledged,
   refreshKey = 0,
 }: DocumentViewerProps) {
+  const { t } = useLanguage();
   const { showToast } = useToast();
 
   const [fetched, setFetched] = useState<PreviewApiResponse | null>(null);
@@ -118,6 +118,11 @@ export function DocumentViewer({
   // Spreadsheet tab state
   const [activeSheetIdx, setActiveSheetIdx] = useState(0);
 
+  const destroyedDefaultMessage = t(
+    'เอกสารฉบับนี้ถูกทำลายตามรอบระยะเวลาการเก็บรักษาแล้ว',
+    'This document file has been permanently destroyed per retention policy'
+  );
+
   const isDestroyed = status === 'DESTROYED' || Boolean(destroyedNotice);
   const activePreview: ViewerPreviewPayload | null =
     previewData !== undefined ? previewData : fetched?.preview ?? null;
@@ -126,7 +131,11 @@ export function DocumentViewer({
   const effectiveWatermark =
     watermarkText !== undefined
       ? watermarkText
-      : fetched?.watermarkText ?? 'เอกสารควบคุม · ห้ามดาวน์โหลดหรือเผยแพร่';
+      : fetched?.watermarkText ??
+        t(
+          'เอกสารควบคุม · ห้ามดาวน์โหลดหรือเผยแพร่',
+          'CONTROLLED DOCUMENT · DO NOT DOWNLOAD OR DISTRIBUTE'
+        );
 
   const loadPreview = useCallback(async () => {
     if (previewData !== undefined || status === 'DESTROYED' || !hasFile) {
@@ -148,10 +157,13 @@ export function DocumentViewer({
       if (controller.signal.aborted) return;
 
       if (res.status === 410) {
-        setDestroyedNotice(payload?.error ?? DESTROYED_DEFAULT_MESSAGE);
+        setDestroyedNotice(payload?.error ?? destroyedDefaultMessage);
         setFetched(null);
       } else if (!res.ok || !payload) {
-        setErrorMsg(payload?.error ?? 'ไม่สามารถโหลดตัวอย่างเอกสารได้ในขณะนี้');
+        setErrorMsg(
+          payload?.error ??
+            t('ไม่สามารถโหลดตัวอย่างเอกสารได้ในขณะนี้', 'Unable to load document preview right now')
+        );
         setFetched(null);
       } else {
         setFetched(payload as PreviewApiResponse);
@@ -160,20 +172,24 @@ export function DocumentViewer({
       }
     } catch (err) {
       if ((err as { name?: string })?.name !== 'AbortError') {
-        setErrorMsg('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อเปิดดูตัวอย่างเอกสารได้');
+        setErrorMsg(
+          t(
+            'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อเปิดดูตัวอย่างเอกสารได้',
+            'Cannot connect to server to load document preview'
+          )
+        );
       }
     } finally {
       if (!controller.signal.aborted) {
         setLoading(false);
       }
     }
-  }, [documentId, hasFile, previewData, status]);
+  }, [destroyedDefaultMessage, documentId, hasFile, previewData, status, t]);
 
   useEffect(() => {
     void loadPreview();
   }, [loadPreview, refreshKey]);
 
-  // Render PDF binary onto <canvas> using offline worker (/pdf.worker.min.mjs)
   const pdfBase64 =
     activePreview && activePreview.kind === 'binary' && activePreview.ext === 'pdf'
       ? activePreview.base64
@@ -185,7 +201,8 @@ export function DocumentViewer({
     }
 
     let cancelled = false;
-    let loadingTask: { promise: Promise<unknown>; destroy?: () => Promise<void> | void } | null = null;
+    let loadingTask: { promise: Promise<unknown>; destroy?: () => Promise<void> | void } | null =
+      null;
     let pdfDoc: {
       numPages: number;
       getPage: (n: number) => Promise<{
@@ -235,7 +252,9 @@ export function DocumentViewer({
         if (!cancelled) {
           const name = (err as { name?: string })?.name;
           if (name !== 'RenderingCancelledException') {
-            setPdfError('ไม่สามารถแสดงผลไฟล์ PDF ในตัวแสดงผลได้');
+            setPdfError(
+              t('ไม่สามารถแสดงผลไฟล์ PDF ในตัวแสดงผลได้', 'Unable to render PDF in viewer')
+            );
           }
         }
       } finally {
@@ -253,7 +272,7 @@ export function DocumentViewer({
       void loadingTask?.destroy?.();
       void pdfDoc?.destroy?.();
     };
-  }, [pdfBase64, pdfPage, pdfScale, isDestroyed]);
+  }, [pdfBase64, pdfPage, pdfScale, isDestroyed, t]);
 
   const handleAcknowledge = async () => {
     if (acknowledging || isDestroyed) return;
@@ -267,23 +286,29 @@ export function DocumentViewer({
       const data = await res.json().catch(() => null);
       if (!res.ok) {
         showToast({
-          title: 'บันทึกการรับทราบไม่สำเร็จ',
-          description: data?.error ?? 'กรุณาลองใหม่อีกครั้ง',
+          title: t('บันทึกการรับทราบไม่สำเร็จ', 'Failed to record acknowledgment'),
+          description: data?.error ?? t('กรุณาลองใหม่อีกครั้ง', 'Please try again'),
           variant: 'error',
         });
         return;
       }
       setAcknowledged(true);
       showToast({
-        title: 'บันทึกการรับทราบเอกสารแล้ว',
-        description: 'ระบบได้บันทึกการรับทราบเอกสารในประวัติการอ่านเรียบร้อย',
+        title: t('บันทึกการรับทราบเอกสารแล้ว', 'Document acknowledged'),
+        description: t(
+          'ระบบได้บันทึกการรับทราบเอกสารในประวัติการอ่านเรียบร้อย',
+          'Your acknowledgment was recorded in the read log.'
+        ),
         variant: 'success',
       });
       onAcknowledged?.();
     } catch {
       showToast({
-        title: 'เชื่อมต่อไม่สำเร็จ',
-        description: 'ไม่สามารถบันทึกการรับทราบเอกสารได้ในขณะนี้',
+        title: t('เชื่อมต่อไม่สำเร็จ', 'Connection error'),
+        description: t(
+          'ไม่สามารถบันทึกการรับทราบเอกสารได้ในขณะนี้',
+          'Unable to save acknowledgment right now'
+        ),
         variant: 'error',
       });
     } finally {
@@ -301,19 +326,22 @@ export function DocumentViewer({
   if (isDestroyed) {
     return (
       <section
-        aria-label="ข้อมูลการทำลายเอกสาร"
+        aria-label={t('ข้อมูลการทำลายเอกสาร', 'Document destruction record')}
         className="dp-glass rounded-2xl border border-[#C32B83]/35 p-6"
       >
         <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#C32B83]/15 text-[#C32B83] dark:text-[#F7B7D4]">
-            <ShieldAlert className="h-6 w-6" />
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--dp-danger-soft)] text-[var(--dp-danger)]">
+            <ShieldAlert className="h-6 w-6" aria-hidden="true" />
           </div>
           <div className="min-w-0 flex-1">
-            <h3 className="text-base font-bold text-[#142B46] dark:text-white">
-              {destroyedNotice || DESTROYED_DEFAULT_MESSAGE}
+            <h3 className="text-base font-bold text-[var(--dp-text-primary)]">
+              {destroyedNotice || destroyedDefaultMessage}
             </h3>
-            <p className="mt-1 text-xs text-[#5C738D] dark:text-[#9DB2C7]">
-              ไฟล์ต้นฉบับที่เข้ารหัสบนดิสก์ถูกลบอย่างถาวรแล้ว ระบบยังคงหลักฐานทะเบียนและประวัติการตรวจสอบไว้ครบถ้วน
+            <p className="mt-1 text-xs leading-relaxed text-[var(--dp-text-muted)]">
+              {t(
+                'ไฟล์ต้นฉบับที่เข้ารหัสบนดิสก์ถูกลบอย่างถาวรแล้ว ระบบยังคงหลักฐานทะเบียนและประวัติการตรวจสอบไว้ครบถ้วน',
+                'The encrypted source file on disk was permanently deleted. Registry metadata and audit proof remain intact.'
+              )}
             </p>
           </div>
         </div>
@@ -321,27 +349,35 @@ export function DocumentViewer({
         {destructionMeta && (
           <dl className="mt-5 grid gap-3 rounded-2xl border border-[var(--dp-glass-border)] bg-[var(--dp-glass-subtle)] p-4 text-xs sm:grid-cols-2">
             <div>
-              <dt className="font-semibold text-[#5C738D] dark:text-[#9DB2C7]">ชื่อไฟล์เดิม</dt>
-              <dd className="mt-0.5 font-semibold text-[#142B46] dark:text-white">
+              <dt className="font-semibold text-[var(--dp-text-muted)]">
+                {t('ชื่อไฟล์เดิม', 'Original Filename')}
+              </dt>
+              <dd className="mt-0.5 font-semibold text-[var(--dp-text-primary)]">
                 {destructionMeta.originalFileName || '—'}
               </dd>
             </div>
             <div>
-              <dt className="font-semibold text-[#5C738D] dark:text-[#9DB2C7]">วัน-เวลาที่ทำลาย (พ.ศ.)</dt>
-              <dd className="dp-tabular mt-0.5 font-semibold text-[#142B46] dark:text-white">
+              <dt className="font-semibold text-[var(--dp-text-muted)]">
+                {t('วัน-เวลาที่ทำลาย (พ.ศ.)', 'Destroyed At (B.E.)')}
+              </dt>
+              <dd className="dp-tabular mt-0.5 font-semibold text-[var(--dp-text-primary)]">
                 {destructionMeta.destroyedAtTh || '—'}
               </dd>
             </div>
             <div className="sm:col-span-2">
-              <dt className="font-semibold text-[#5C738D] dark:text-[#9DB2C7]">ค่าแฮชไฟล์ (SHA-256)</dt>
-              <dd className="dp-tabular mt-0.5 break-all font-mono text-xs text-[#39516E] dark:text-[#E8EDF2]">
+              <dt className="font-semibold text-[var(--dp-text-muted)]">
+                {t('ค่าแฮชไฟล์ (SHA-256)', 'File Hash (SHA-256)')}
+              </dt>
+              <dd className="dp-tabular mt-0.5 break-all font-mono text-xs text-[var(--dp-text-secondary)]">
                 {destructionMeta.fileSha256 || '—'}
               </dd>
             </div>
             {destructionMeta.destructionNotes && (
               <div className="sm:col-span-2">
-                <dt className="font-semibold text-[#5C738D] dark:text-[#9DB2C7]">หมายเหตุการทำลาย</dt>
-                <dd className="mt-0.5 text-[#142B46] dark:text-white">
+                <dt className="font-semibold text-[var(--dp-text-muted)]">
+                  {t('หมายเหตุการทำลาย', 'Destruction Notes')}
+                </dt>
+                <dd className="mt-0.5 text-[var(--dp-text-primary)]">
                   {destructionMeta.destructionNotes}
                 </dd>
               </div>
@@ -357,13 +393,13 @@ export function DocumentViewer({
       {/* Viewer Action Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--dp-glass-border)] px-5 py-3.5">
         <div className="flex min-w-0 items-center gap-2.5">
-          <FileText className="h-5 w-5 shrink-0 text-[#12A6A0]" />
+          <FileText className="h-5 w-5 shrink-0 text-[var(--dp-accent)]" aria-hidden="true" />
           <div className="min-w-0">
-            <h3 className="truncate text-sm font-bold text-[#142B46] dark:text-white">
-              ตัวแสดงผลเอกสารปลอดภัยภายในระบบ
+            <h3 className="truncate text-sm font-bold text-[var(--dp-text-primary)]">
+              {t('ตัวแสดงผลเอกสารปลอดภัยภายในระบบ', 'Secure In-App Document Viewer')}
             </h3>
             {fetched?.originalFileName && (
-              <p className="truncate text-xs text-[#5C738D] dark:text-[#9DB2C7]">
+              <p className="truncate text-xs text-[var(--dp-text-muted)]">
                 {fetched.originalFileName}
               </p>
             )}
@@ -378,17 +414,17 @@ export function DocumentViewer({
               disabled={acknowledging}
               className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
                 acknowledged
-                  ? 'border border-[#12A6A0]/45 bg-[#12A6A0]/15 text-[#0B8E8E] dark:text-[#28C8C8]'
+                  ? 'border border-[#0D9488]/45 bg-[#0D9488]/15 text-[var(--dp-accent-strong)]'
                   : 'dp-btn-primary'
               }`}
             >
-              <CheckCircle2 className="h-4 w-4" />
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
               <span>
                 {acknowledging
-                  ? 'กำลังบันทึก...'
+                  ? t('กำลังบันทึก...', 'Saving...')
                   : acknowledged
-                    ? 'รับทราบเอกสารแล้ว'
-                    : 'รับทราบเอกสาร'}
+                    ? t('รับทราบเอกสารแล้ว', 'Acknowledged')
+                    : t('รับทราบเอกสาร', 'Acknowledge Document')}
               </span>
             </button>
           )}
@@ -396,10 +432,10 @@ export function DocumentViewer({
           {effectiveCanDownload && hasFile && (
             <a
               href={`/api/documents/${encodeURIComponent(documentId)}/download`}
-              className="dp-glass-subtle inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-[#142B46] transition hover:border-[#12A6A0] dark:text-white"
+              className="dp-btn-secondary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold"
             >
-              <Download className="h-4 w-4 text-[#12A6A0]" />
-              <span>ดาวน์โหลดไฟล์ต้นฉบับ</span>
+              <Download className="h-4 w-4 text-[var(--dp-accent)]" aria-hidden="true" />
+              <span>{t('ดาวน์โหลดไฟล์ต้นฉบับ', 'Download Source File')}</span>
             </a>
           )}
         </div>
@@ -408,35 +444,41 @@ export function DocumentViewer({
       {/* Viewer Body */}
       {!hasFile && previewData === undefined ? (
         <div className="p-10 text-center">
-          <FileText className="mx-auto h-10 w-10 text-[#5C738D]/60 dark:text-[#9DB2C7]/60" />
-          <p className="mt-3 text-sm font-semibold text-[#142B46] dark:text-white">
-            เอกสารนี้ยังไม่มีไฟล์แนบในระบบ
+          <FileText
+            className="mx-auto h-10 w-10 text-[var(--dp-text-muted)] opacity-60"
+            aria-hidden="true"
+          />
+          <p className="mt-3 text-sm font-semibold text-[var(--dp-text-primary)]">
+            {t('เอกสารนี้ยังไม่มีไฟล์แนบในระบบ', 'No attachment uploaded for this document yet')}
           </p>
-          <p className="mt-1 text-xs text-[#5C738D] dark:text-[#9DB2C7]">
-            หากเอกสารอยู่ในสถานะฉบับร่าง (DRAFT) สามารถอัปโหลดไฟล์ PDF, Word, Excel หรือรูปภาพได้
+          <p className="mt-1 text-xs text-[var(--dp-text-muted)]">
+            {t(
+              'หากเอกสารอยู่ในสถานะฉบับร่าง (DRAFT) สามารถอัปโหลดไฟล์ PDF, Word, Excel หรือรูปภาพได้',
+              'In DRAFT status, you can upload PDF, Word, Excel, or image files.'
+            )}
           </p>
         </div>
       ) : loading ? (
-        <div className="space-y-3 p-6">
+        <div className="space-y-3 p-6" aria-busy="true">
           <div className="dp-skeleton h-8 w-52 rounded-xl" />
           <div className="dp-skeleton h-96 rounded-2xl" />
         </div>
       ) : errorMsg ? (
         <div className="p-8 text-center">
-          <AlertTriangle className="mx-auto h-9 w-9 text-[#C32B83]" />
-          <p className="mt-3 text-sm font-semibold text-[#142B46] dark:text-white">{errorMsg}</p>
+          <AlertTriangle className="mx-auto h-9 w-9 text-[var(--dp-danger)]" aria-hidden="true" />
+          <p className="mt-3 text-sm font-semibold text-[var(--dp-text-primary)]">{errorMsg}</p>
           <button
             type="button"
             onClick={() => void loadPreview()}
             className="dp-btn-primary mt-4 inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold"
           >
-            <RefreshCw className="h-4 w-4" />
-            <span>ลองโหลดใหม่</span>
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            <span>{t('ลองโหลดใหม่', 'Reload Preview')}</span>
           </button>
         </div>
       ) : !activePreview ? (
-        <div className="p-8 text-center text-xs text-[#5C738D] dark:text-[#9DB2C7]">
-          ไม่มีข้อมูลตัวอย่างเอกสาร
+        <div className="p-8 text-center text-xs text-[var(--dp-text-muted)]">
+          {t('ไม่มีข้อมูลตัวอย่างเอกสาร', 'No preview available')}
         </div>
       ) : (
         <div
@@ -473,54 +515,58 @@ export function DocumentViewer({
                     type="button"
                     disabled={pdfPage <= 1 || pdfLoading}
                     onClick={() => setPdfPage((p) => Math.max(1, p - 1))}
-                    aria-label="หน้าก่อนหน้า"
-                    className="rounded-lg border border-[var(--dp-glass-border)] px-2 py-1 font-semibold disabled:opacity-45"
+                    aria-label={t('หน้าก่อนหน้า', 'Previous page')}
+                    className="dp-btn-secondary rounded-lg px-2 py-1 font-semibold"
                   >
-                    <ChevronLeft className="h-4 w-4" />
+                    <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                   </button>
-                  <span className="dp-tabular font-semibold text-[#142B46] dark:text-white">
-                    หน้า {pdfPage} / {pdfNumPages}
+                  <span className="dp-tabular font-semibold text-[var(--dp-text-primary)]">
+                    {t(`หน้า ${pdfPage} / ${pdfNumPages}`, `Page ${pdfPage} / ${pdfNumPages}`)}
                   </span>
                   <button
                     type="button"
                     disabled={pdfPage >= pdfNumPages || pdfLoading}
                     onClick={() => setPdfPage((p) => Math.min(pdfNumPages, p + 1))}
-                    aria-label="หน้าถัดไป"
-                    className="rounded-lg border border-[var(--dp-glass-border)] px-2 py-1 font-semibold disabled:opacity-45"
+                    aria-label={t('หน้าถัดไป', 'Next page')}
+                    className="dp-btn-secondary rounded-lg px-2 py-1 font-semibold"
                   >
-                    <ChevronRight className="h-4 w-4" />
+                    <ChevronRight className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
 
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setPdfScale((s) => Math.max(0.6, Number((s - 0.15).toFixed(2))))}
-                    aria-label="ย่อขนาด"
-                    className="rounded-lg border border-[var(--dp-glass-border)] px-2 py-1"
+                    onClick={() =>
+                      setPdfScale((s) => Math.max(0.6, Number((s - 0.15).toFixed(2))))
+                    }
+                    aria-label={t('ย่อขนาด', 'Zoom out')}
+                    className="dp-btn-secondary rounded-lg px-2 py-1"
                   >
-                    <ZoomOut className="h-4 w-4" />
+                    <ZoomOut className="h-4 w-4" aria-hidden="true" />
                   </button>
-                  <span className="dp-tabular min-w-[46px] text-center font-semibold">
+                  <span className="dp-tabular min-w-[46px] text-center font-semibold text-[var(--dp-text-primary)]">
                     {Math.round(pdfScale * 100)}%
                   </span>
                   <button
                     type="button"
-                    onClick={() => setPdfScale((s) => Math.min(2.2, Number((s + 0.15).toFixed(2))))}
-                    aria-label="ขยายขนาด"
-                    className="rounded-lg border border-[var(--dp-glass-border)] px-2 py-1"
+                    onClick={() =>
+                      setPdfScale((s) => Math.min(2.2, Number((s + 0.15).toFixed(2))))
+                    }
+                    aria-label={t('ขยายขนาด', 'Zoom in')}
+                    className="dp-btn-secondary rounded-lg px-2 py-1"
                   >
-                    <ZoomIn className="h-4 w-4" />
+                    <ZoomIn className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
               </div>
 
               {pdfError ? (
-                <div className="rounded-2xl border border-[#C32B83]/35 bg-[#F7B7D4]/20 p-4 text-center text-xs font-medium text-[#C32B83] dark:text-[#F7B7D4]">
+                <div className="rounded-2xl border border-[#C32B83]/35 bg-[var(--dp-danger-soft)] p-4 text-center text-xs font-medium text-[var(--dp-danger)]">
                   {pdfError}
                 </div>
               ) : (
-                <div className="overflow-auto rounded-2xl border border-[var(--dp-glass-border)] bg-white/80 p-3 text-center dark:bg-[#091728]/70">
+                <div className="overflow-auto rounded-2xl border border-[var(--dp-glass-border)] bg-white/80 p-3 text-center dark:bg-[#07111F]/70">
                   <canvas
                     ref={canvasRef}
                     data-testid="pdf-canvas"
@@ -539,16 +585,16 @@ export function DocumentViewer({
                   src={`data:${
                     activePreview.mime || (activePreview.ext === 'png' ? 'image/png' : 'image/jpeg')
                   };base64,${activePreview.base64}`}
-                  alt={fetched?.originalFileName || 'ตัวอย่างเอกสารรูปภาพ'}
+                  alt={fetched?.originalFileName || t('ตัวอย่างเอกสารรูปภาพ', 'Image document preview')}
                   draggable={effectiveCanDownload}
-                  className="max-h-[75vh] rounded-2xl border border-[var(--dp-glass-border)] object-contain shadow-sm"
+                  className="max-h-[75dvh] rounded-2xl border border-[var(--dp-glass-border)] object-contain shadow-sm"
                 />
               </div>
             )}
 
           {/* Sanitized DOCX HTML Viewer */}
           {activePreview.kind === 'html' && (
-            <div className="relative z-10 rounded-2xl border border-[var(--dp-glass-border)] bg-white/90 p-5 text-sm leading-relaxed text-[#142B46] dark:bg-[#091728]/85 dark:text-[#E8EDF2]">
+            <div className="relative z-10 rounded-2xl border border-[var(--dp-glass-border)] bg-white/95 p-5 text-sm leading-relaxed text-[#0F2744] dark:bg-[#07111F]/90 dark:text-[#E2E8F0]">
               <div
                 className="space-y-2.5 [&_h1]:text-lg [&_h1]:font-bold [&_h2]:text-base [&_h2]:font-bold [&_ol]:list-decimal [&_ol]:pl-5 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-[var(--dp-glass-border)] [&_td]:p-2 [&_th]:border [&_th]:border-[var(--dp-glass-border)] [&_th]:bg-[var(--dp-table-header)] [&_th]:p-2 [&_ul]:list-disc [&_ul]:pl-5"
                 dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
@@ -560,8 +606,8 @@ export function DocumentViewer({
           {activePreview.kind === 'sheets' && (
             <div className="relative z-10 space-y-3">
               {activePreview.sheets.length === 0 ? (
-                <div className="dp-glass-subtle rounded-2xl p-6 text-center text-xs text-[#5C738D] dark:text-[#9DB2C7]">
-                  ไม่พบชีตข้อมูลในไฟล์สเปรดชีตนี้
+                <div className="dp-glass-subtle rounded-2xl p-6 text-center text-xs text-[var(--dp-text-muted)]">
+                  {t('ไม่พบชีตข้อมูลในไฟล์สเปรดชีตนี้', 'No worksheets found in this spreadsheet')}
                 </div>
               ) : (
                 <>
@@ -573,21 +619,22 @@ export function DocumentViewer({
                         onClick={() => setActiveSheetIdx(idx)}
                         className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                           idx === activeSheetIdx
-                            ? 'border-[#12A6A0] bg-[#12A6A0]/15 text-[#0B8E8E] dark:text-[#28C8C8]'
-                            : 'border-[var(--dp-glass-border)] bg-[var(--dp-glass-subtle)] text-[#39516E] dark:text-[#E8EDF2]'
+                            ? 'border-[var(--dp-accent)] bg-[#0D9488]/15 text-[var(--dp-accent-strong)]'
+                            : 'border-[var(--dp-glass-border)] bg-[var(--dp-glass-subtle)] text-[var(--dp-text-secondary)]'
                         }`}
                       >
-                        <FileSpreadsheet className="h-3.5 w-3.5" />
+                        <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>{sheet.name}</span>
                       </button>
                     ))}
                   </div>
 
                   {(() => {
-                    const currentSheet = activePreview.sheets[activeSheetIdx] ?? activePreview.sheets[0];
+                    const currentSheet =
+                      activePreview.sheets[activeSheetIdx] ?? activePreview.sheets[0];
                     if (!currentSheet) return null;
                     return (
-                      <div className="overflow-x-auto rounded-2xl border border-[var(--dp-glass-border)]">
+                      <div className="dp-table-sticky overflow-x-auto rounded-2xl border border-[var(--dp-glass-border)]">
                         <table className="w-full border-collapse text-left text-xs">
                           <tbody>
                             {currentSheet.rows.map((row, rIdx) => (
@@ -595,7 +642,7 @@ export function DocumentViewer({
                                 key={rIdx}
                                 className={
                                   rIdx === 0
-                                    ? 'bg-[var(--dp-table-header)] font-bold text-[#142B46] dark:text-white'
+                                    ? 'bg-[var(--dp-table-header)] font-bold text-[var(--dp-text-primary)]'
                                     : 'border-t border-[var(--dp-glass-border)]'
                                 }
                               >
@@ -612,8 +659,11 @@ export function DocumentViewer({
                           </tbody>
                         </table>
                         {currentSheet.truncated && (
-                          <p className="border-t border-[var(--dp-glass-border)] bg-[var(--dp-glass-subtle)] px-3 py-2 text-xs text-[#5C738D] dark:text-[#9DB2C7]">
-                            แสดงตัวอย่างเฉพาะ 500 แถวแรกของชีตนี้
+                          <p className="border-t border-[var(--dp-glass-border)] bg-[var(--dp-glass-subtle)] px-3 py-2 text-xs text-[var(--dp-text-muted)]">
+                            {t(
+                              'แสดงตัวอย่างเฉพาะ 500 แถวแรกของชีตนี้',
+                              'Showing preview of first 500 rows in this sheet'
+                            )}
                           </p>
                         )}
                       </div>
@@ -627,11 +677,11 @@ export function DocumentViewer({
           {/* Legacy .doc Fallback */}
           {activePreview.kind === 'fallback' && (
             <div className="relative z-10 space-y-3 rounded-2xl border border-[var(--dp-glass-border)] bg-[var(--dp-glass-subtle)] p-5">
-              <p className="text-sm font-semibold text-[#142B46] dark:text-white">
+              <p className="text-sm font-semibold text-[var(--dp-text-primary)]">
                 {activePreview.message}
               </p>
               {activePreview.extractedText && (
-                <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-xl border border-[var(--dp-glass-border)] bg-white/80 p-3 text-xs text-[#39516E] dark:bg-[#091728]/80 dark:text-[#E8EDF2]">
+                <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-xl border border-[var(--dp-glass-border)] bg-white/80 p-3 text-xs text-[var(--dp-text-secondary)] dark:bg-[#07111F]/80">
                   {activePreview.extractedText}
                 </pre>
               )}

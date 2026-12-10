@@ -5,6 +5,7 @@ import path from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '../src/components/AppShell';
+import { LanguageProvider } from '../src/components/LanguageProvider';
 import { StatusPill } from '../src/components/StatusPill';
 import { ThemeProvider } from '../src/components/ThemeProvider';
 import { ToastProvider } from '../src/components/ToastProvider';
@@ -42,6 +43,8 @@ describe('DocuPulse UI shell: Light default, theme toggle, collapsible sidebar, 
   beforeEach(() => {
     localStorage.clear();
     document.documentElement.removeAttribute('data-theme');
+    document.documentElement.removeAttribute('data-locale');
+    document.documentElement.lang = 'th';
     pushMock.mockReset();
     refreshMock.mockReset();
     redirectMock.mockClear();
@@ -1219,5 +1222,131 @@ describe('DocuPulse UI shell: Light default, theme toggle, collapsible sidebar, 
     expect(checklist).toBeInTheDocument();
     expect(within(checklist).getByText('ความยาวอย่างน้อย 8 ตัวอักษร')).toBeInTheDocument();
     expect(within(checklist).getByText('ยืนยันรหัสผ่านใหม่ตรงกัน')).toBeInTheDocument();
+  });
+
+  it('toggles EN/TH via LanguageSwitcher across AppShell, UserMenu, StatusPill, Dashboard, LoginPage, and satisfies Impeccable craft-floor rules', async () => {
+    const makeDashboard = () => ({
+      kpis: {
+        totalDocuments: 12,
+        activeDocuments: 8,
+        pendingApproval: 2,
+        reviewDue: 1,
+        cancelledDocuments: 1,
+      },
+      typeBreakdown: [
+        { docType: 'QM', labelEn: 'Quality Manual', labelTh: 'คู่มือคุณภาพ (QM)', activeCount: 3, totalCount: 4 },
+        { docType: 'PM', labelEn: 'Procedure Manual', labelTh: 'ระเบียบปฏิบัติ (PM)', activeCount: 2, totalCount: 3 },
+        { docType: 'WI', labelEn: 'Work Instruction', labelTh: 'วิธีปฏิบัติงาน (WI)', activeCount: 1, totalCount: 2 },
+        { docType: 'SD', labelEn: 'Supporting Document', labelTh: 'เอกสารสนับสนุน (SD)', activeCount: 1, totalCount: 1 },
+        { docType: 'FM', labelEn: 'Form', labelTh: 'แบบฟอร์ม (FM)', activeCount: 1, totalCount: 1 },
+        { docType: 'Other', labelEn: 'Other Documents', labelTh: 'เอกสารอื่นๆ (Other)', activeCount: 0, totalCount: 1 },
+      ],
+      queues: {
+        pendingApprovals: [],
+        pendingReviews: [],
+        readyToPublish: [],
+        reviewDue: [],
+      },
+    });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => makeDashboard(),
+      }))
+    );
+
+    render(
+      <LanguageProvider>
+        <ThemeProvider>
+          <ToastProvider>
+            <AppShell
+              user={{
+                id: '1',
+                username: 'admin',
+                fullName: 'Admin User',
+                role: 'ADMIN',
+                canDownload: true,
+                mustChangePassword: false,
+              }}
+            >
+              <DashboardPage />
+              <div data-testid="bilingual-status-pill">
+                <StatusPill status="ACTIVE" />
+              </div>
+            </AppShell>
+          </ToastProvider>
+        </ThemeProvider>
+      </LanguageProvider>
+    );
+
+    // 1. Default Thai mode
+    expect(document.documentElement.lang).toBe('th');
+    expect(await screen.findByText('เอกสารทั้งหมด')).toBeInTheDocument();
+    expect(screen.getByText('แดชบอร์ด')).toBeInTheDocument();
+    expect(screen.getByText('ทะเบียนเอกสาร')).toBeInTheDocument();
+    expect(screen.getByText('เอกสารระหว่างดำเนินการ')).toBeInTheDocument();
+    expect(within(screen.getByTestId('bilingual-status-pill')).getByText('ใช้งาน (ACTIVE)')).toBeInTheDocument();
+
+    // 2. Toggle to English via header LanguageSwitcher
+    const langBtn = screen.getAllByTestId('language-switcher')[0]!;
+    fireEvent.click(langBtn);
+
+    await waitFor(() => {
+      expect(document.documentElement.lang).toBe('en');
+      expect(document.documentElement.getAttribute('data-locale')).toBe('en');
+      expect(localStorage.getItem('docupulse-locale')).toBe('en');
+    });
+
+    expect(screen.getByText('Dashboard')).toBeInTheDocument();
+    expect(screen.getByText('Master List')).toBeInTheDocument();
+    expect(screen.getByText('In-Progress Documents')).toBeInTheDocument();
+    expect(screen.getByText('Total Documents')).toBeInTheDocument();
+    expect(within(screen.getByTestId('bilingual-status-pill')).getByText('Active')).toBeInTheDocument();
+
+    // 3. Open User Menu and verify English menu items
+    fireEvent.click(screen.getByTestId('user-menu-button'));
+    const dropdown = screen.getByTestId('user-menu-dropdown');
+    expect(within(dropdown).getByRole('menuitem', { name: /Change Password/i })).toBeInTheDocument();
+    expect(within(dropdown).getByRole('menuitem', { name: /User Management/i })).toBeInTheDocument();
+    expect(within(dropdown).getByRole('menuitem', { name: /Sign Out/i })).toBeInTheDocument();
+
+    // 4. Toggle back to Thai
+    fireEvent.click(screen.getAllByTestId('language-switcher')[0]!);
+    await waitFor(() => {
+      expect(document.documentElement.lang).toBe('th');
+    });
+    expect(screen.getByText('เอกสารทั้งหมด')).toBeInTheDocument();
+    expect(screen.getByText('ทะเบียนเอกสาร')).toBeInTheDocument();
+
+    // 5. Verify persisted EN mode on LoginPage
+    cleanup();
+    localStorage.setItem('docupulse-locale', 'en');
+    render(
+      <LanguageProvider>
+        <ThemeProvider>
+          <LoginPage />
+        </ThemeProvider>
+      </LanguageProvider>
+    );
+
+    expect(screen.getByTestId('language-switcher')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Sign in to Document Control/i })).toBeInTheDocument();
+    expect(screen.getByLabelText('Username')).toBeInTheDocument();
+    expect(screen.getByLabelText('Password')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument();
+
+    // 6. Verify Impeccable craft-floor rules in globals.css & dashboard page.tsx
+    const globalsCss = readFileSync(path.join(process.cwd(), 'src', 'app', 'globals.css'), 'utf8');
+    expect(globalsCss).toContain('prefers-reduced-motion: reduce');
+    expect(globalsCss).not.toContain('0.01ms !important');
+
+    const dashboardSrc = readFileSync(
+      path.join(process.cwd(), 'src', 'app', '(app)', 'page.tsx'),
+      'utf8'
+    );
+    expect(dashboardSrc).not.toContain('border-t-2');
+    expect(dashboardSrc).not.toContain('border-l-4');
   });
 });

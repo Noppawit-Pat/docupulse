@@ -6,10 +6,12 @@ import { useRouter } from 'next/navigation';
 import { BellRing, CheckCircle2, GitBranchPlus, Search, X } from 'lucide-react';
 import { useCurrentUser } from '@/components/AppShell';
 import { BuddhistDateInput } from '@/components/BuddhistDateInput';
+import { useLanguage } from '@/components/LanguageProvider';
 import { useToast } from '@/components/ToastProvider';
 import { AccessDeniedCard, ErrorRetryCard, TableSkeleton } from '@/components/WorkflowUiShared';
 import { addYearsIso } from '@/lib/dates';
 import { DOC_CATEGORIES, DOC_TYPES, DOC_TYPE_LABELS } from '@/lib/domain';
+import { getDocTypeLabel } from '@/lib/i18n';
 
 interface ReviewDueItem {
   id: string;
@@ -31,6 +33,7 @@ interface ReviewDueItem {
 export default function ReviewDuePage() {
   const router = useRouter();
   const { hasPerm } = useCurrentUser();
+  const { locale, t } = useLanguage();
   const { showToast } = useToast();
 
   const canView = hasPerm('documents:view_active');
@@ -68,7 +71,9 @@ export default function ReviewDuePage() {
       const res = await fetch(`/api/review-due?${params.toString()}`, { cache: 'no-store' });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data) {
-        setErrorMsg(data?.error ?? 'ไม่สามารถโหลดรายการครบกำหนดทบทวนได้');
+        setErrorMsg(
+          data?.error ?? t('ไม่สามารถโหลดรายการครบกำหนดทบทวนได้', 'Unable to load review-due list')
+        );
         setItems([]);
       } else {
         setItems(Array.isArray(data.items) ? data.items : []);
@@ -78,12 +83,17 @@ export default function ReviewDuePage() {
         }
       }
     } catch {
-      setErrorMsg('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อโหลดรายการครบกำหนดทบทวนได้');
+      setErrorMsg(
+        t(
+          'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อโหลดรายการครบกำหนดทบทวนได้',
+          'Unable to connect to the server to load review-due documents'
+        )
+      );
       setItems([]);
     } finally {
       setLoading(false);
     }
-  }, [canView, q, docType, category, overdueOnly]);
+  }, [canView, q, docType, category, overdueOnly, t]);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -112,11 +122,18 @@ export default function ReviewDuePage() {
     if (!confirmTarget || busyId) return;
 
     if (!nextReviewDate) {
-      setModalError('กรุณาระบุวันที่ทบทวนเอกสารครั้งถัดไป');
+      setModalError(
+        t('กรุณาระบุวันที่ทบทวนเอกสารครั้งถัดไป', 'Please select the next review date')
+      );
       return;
     }
     if (nextReviewDate <= confirmTarget.effectiveDate) {
-      setModalError('วันครบกำหนดทบทวนต้องมากกว่าวันที่เริ่มใช้เอกสาร');
+      setModalError(
+        t(
+          'วันครบกำหนดทบทวนต้องมากกว่าวันที่เริ่มใช้เอกสาร',
+          'Next review date must be after the effective date'
+        )
+      );
       return;
     }
 
@@ -137,18 +154,20 @@ export default function ReviewDuePage() {
       );
       const data = await res.json().catch(() => null);
       if (!res.ok) {
-        setModalError(data?.error ?? 'ไม่สามารถยืนยันคงใช้เอกสารต่อได้');
+        setModalError(data?.error ?? t('ไม่สามารถยืนยันคงใช้เอกสารต่อได้', 'Failed to confirm continued use'));
         return;
       }
       showToast({
-        title: 'ยืนยันคงใช้เอกสารต่อแล้ว',
+        title: t('ยืนยันคงใช้เอกสารต่อแล้ว', 'Continued use confirmed'),
         description: `${confirmTarget.docNumber} Rev ${confirmTarget.revisionNo}`,
         variant: 'success',
       });
       setConfirmTarget(null);
       await loadReviewDue();
     } catch {
-      setModalError('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อบันทึกข้อมูลได้');
+      setModalError(
+        t('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อบันทึกข้อมูลได้', 'Unable to connect to the server')
+      );
     } finally {
       setBusyId(null);
     }
@@ -164,22 +183,23 @@ export default function ReviewDuePage() {
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.document?.id) {
         showToast({
-          title: 'เปิด Revision ใหม่ไม่สำเร็จ',
-          description: data?.error ?? 'กรุณาตรวจสอบว่าไม่มีฉบับร่างค้างอยู่',
+          title: t('เปิด Revision ใหม่ไม่สำเร็จ', 'Failed to create new revision'),
+          description:
+            data?.error ?? t('กรุณาตรวจสอบว่าไม่มีฉบับร่างค้างอยู่', 'Ensure no draft revision exists'),
           variant: 'error',
         });
         return;
       }
       showToast({
-        title: 'เปิด Revision ใหม่สำเร็จ',
+        title: t('เปิด Revision ใหม่สำเร็จ', 'New revision created'),
         description: `${item.docNumber} Rev ${data.document.revisionNo}`,
         variant: 'success',
       });
       router.push(`/documents/${data.document.id}`);
     } catch {
       showToast({
-        title: 'เชื่อมต่อไม่สำเร็จ',
-        description: 'ไม่สามารถเปิด Revision ใหม่ได้',
+        title: t('เชื่อมต่อไม่สำเร็จ', 'Connection error'),
+        description: t('ไม่สามารถเปิด Revision ใหม่ได้', 'Unable to create new revision'),
         variant: 'error',
       });
     } finally {
@@ -190,33 +210,38 @@ export default function ReviewDuePage() {
   return (
     <div className="space-y-5">
       <section className="dp-glass flex flex-col justify-between gap-4 rounded-2xl p-5 sm:flex-row sm:items-center sm:p-6">
-        <div>
-          <p className="text-xs font-semibold text-[#0B8E8E] dark:text-[#28C8C8]">
-            Periodic Review Alerts · แจ้งเตือนล่วงหน้า {reminderDays.join(', ')} วัน
-          </p>
-          <h1 className="mt-1 flex items-center gap-2 text-xl font-bold text-[#142B46] sm:text-2xl dark:text-white">
-            <BellRing className="h-6 w-6 text-[#C32B83]" />
-            <span>เอกสารครบกำหนดทบทวน</span>
-          </h1>
-          <p className="mt-1 text-xs text-[#5C738D] dark:text-[#9DB2C7]">
-            ตรวจสอบเอกสาร ACTIVE ที่ใกล้ครบกำหนดหรือเกินกำหนดทบทวน เพื่อยืนยันคงใช้ต่อหรือเปิด Revision ใหม่
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="flex items-center gap-2 text-xl font-bold text-[var(--dp-text-primary)] sm:text-2xl">
+              <BellRing className="h-6 w-6 shrink-0 text-[var(--dp-danger)]" aria-hidden="true" />
+              <span>{t('เอกสารครบกำหนดทบทวน', 'Documents Due for Review')}</span>
+            </h1>
+            <span className="dp-tabular rounded-full border border-[var(--dp-glass-border)] bg-[var(--dp-glass-subtle)] px-2.5 py-0.5 text-xs font-semibold text-[var(--dp-accent-strong)]">
+              {t(`แจ้งเตือนล่วงหน้า ${reminderDays.join(', ')} วัน`, `Alerts: ${reminderDays.join(', ')} days`)}
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-[var(--dp-text-muted)]">
+            {t(
+              'ตรวจสอบเอกสาร ACTIVE ที่ใกล้ครบกำหนดหรือเกินกำหนดทบทวน เพื่อยืนยันคงใช้ต่อหรือเปิด Revision ใหม่',
+              'Inspect active documents approaching or past review due date to confirm continued use or open a new revision.'
+            )}
           </p>
         </div>
 
         <div className="flex items-center gap-3">
           <div className="dp-glass-subtle rounded-2xl px-4 py-2 text-center">
-            <div className="text-xs font-semibold text-[#5C738D] dark:text-[#9DB2C7]">
-              เกินกำหนด
+            <div className="text-xs font-semibold text-[var(--dp-text-muted)]">
+              {t('เกินกำหนด', 'Overdue')}
             </div>
-            <div className="dp-tabular text-lg font-extrabold text-[#C32B83] dark:text-[#F7B7D4]">
+            <div className="dp-tabular text-lg font-extrabold text-[var(--dp-danger)]">
               {overdueCount}
             </div>
           </div>
           <div className="dp-glass-subtle rounded-2xl px-4 py-2 text-center">
-            <div className="text-xs font-semibold text-[#5C738D] dark:text-[#9DB2C7]">
-              ทั้งหมดในรอบเตือน
+            <div className="text-xs font-semibold text-[var(--dp-text-muted)]">
+              {t('ทั้งหมดในรอบเตือน', 'In Window')}
             </div>
-            <div className="dp-tabular text-lg font-extrabold text-[#142B46] dark:text-white">
+            <div className="dp-tabular text-lg font-extrabold text-[var(--dp-text-primary)]">
               {items.length}
             </div>
           </div>
@@ -226,12 +251,16 @@ export default function ReviewDuePage() {
       <section className="dp-glass rounded-2xl p-4 sm:p-5">
         <div className="grid gap-3 md:grid-cols-12">
           <div className="relative md:col-span-5">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5C738D]" />
+            <Search
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--dp-text-muted)]"
+              aria-hidden="true"
+            />
             <input
               type="text"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="ค้นหาเลขที่เอกสาร, ชื่อเอกสาร..."
+              aria-label={t('ค้นหาเอกสารครบกำหนดทบทวน', 'Search review-due documents')}
+              placeholder={t('ค้นหาเลขที่เอกสาร, ชื่อเอกสาร...', 'Search doc no., title...')}
               className="dp-input w-full rounded-2xl py-2 pl-10 pr-3.5 text-xs sm:text-sm"
             />
           </div>
@@ -240,13 +269,13 @@ export default function ReviewDuePage() {
             <select
               value={docType}
               onChange={(e) => setDocType(e.target.value)}
-              aria-label="กรองตามประเภทเอกสาร"
+              aria-label={t('กรองตามประเภทเอกสาร', 'Filter by document type')}
               className="dp-input w-full rounded-2xl px-3 py-2 text-xs sm:text-sm"
             >
-              <option value="">ทุกประเภท</option>
+              <option value="">{t('ทุกประเภท', 'All types')}</option>
               {DOC_TYPES.map((code) => (
                 <option key={code} value={code}>
-                  {DOC_TYPE_LABELS[code].th}
+                  {getDocTypeLabel(code, locale, DOC_TYPE_LABELS[code].th)}
                 </option>
               ))}
             </select>
@@ -256,10 +285,10 @@ export default function ReviewDuePage() {
             <select
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              aria-label="กรองตามหมวดหมู่"
+              aria-label={t('กรองตามหมวดหมู่', 'Filter by category')}
               className="dp-input w-full rounded-2xl px-3 py-2 text-xs sm:text-sm"
             >
-              <option value="">ทุกหมวดหมู่</option>
+              <option value="">{t('ทุกหมวดหมู่', 'All categories')}</option>
               {DOC_CATEGORIES.map((cat) => (
                 <option key={cat} value={cat}>
                   {cat}
@@ -268,14 +297,14 @@ export default function ReviewDuePage() {
             </select>
           </div>
 
-          <label className="dp-glass-subtle flex cursor-pointer items-center justify-center gap-2 rounded-2xl px-3 py-2 text-xs font-semibold md:col-span-2">
+          <label className="dp-glass-subtle flex cursor-pointer items-center justify-center gap-2 rounded-2xl px-3 py-2 text-xs font-semibold text-[var(--dp-text-primary)] md:col-span-2">
             <input
               type="checkbox"
               checked={overdueOnly}
               onChange={(e) => setOverdueOnly(e.target.checked)}
-              className="accent-[#C32B83]"
+              className="accent-[var(--dp-danger)]"
             />
-            <span>เฉพาะเกินกำหนด</span>
+            <span>{t('เฉพาะเกินกำหนด', 'Overdue only')}</span>
           </label>
         </div>
       </section>
@@ -287,9 +316,9 @@ export default function ReviewDuePage() {
           <ErrorRetryCard message={errorMsg} onRetry={loadReviewDue} />
         ) : items.length === 0 ? (
           <div className="p-10 text-center">
-            <CheckCircle2 className="mx-auto h-10 w-10 text-[#12A6A0]" />
-            <h2 className="mt-3 text-sm font-bold text-[#142B46] dark:text-white">
-              ไม่มีเอกสารครบกำหนดทบทวนในขณะนี้
+            <CheckCircle2 className="mx-auto h-10 w-10 text-[var(--dp-accent)]" aria-hidden="true" />
+            <h2 className="mt-3 text-sm font-bold text-[var(--dp-text-primary)]">
+              {t('ไม่มีเอกสารครบกำหนดทบทวนในขณะนี้', 'No documents due for review')}
             </h2>
           </div>
         ) : (
@@ -297,15 +326,15 @@ export default function ReviewDuePage() {
             <table className="w-full min-w-[880px] border-collapse text-left text-xs sm:text-[13px]">
               <thead>
                 <tr
-                  className="border-b border-[var(--dp-glass-border)] text-xs font-bold text-[#39516E] dark:text-[#E8EDF2]"
+                  className="border-b border-[var(--dp-glass-border)] text-xs font-bold text-[var(--dp-text-secondary)]"
                   style={{ backgroundColor: 'var(--dp-table-header)' }}
                 >
-                  <th className="px-4 py-3.5">เลขที่เอกสาร / Rev</th>
-                  <th className="px-4 py-3.5">ชื่อเอกสาร</th>
-                  <th className="px-4 py-3.5">ประเภท / หมวดหมู่</th>
-                  <th className="px-4 py-3.5">ครบกำหนดทบทวน (พ.ศ.)</th>
-                  <th className="px-4 py-3.5">ความเร่งด่วน</th>
-                  <th className="px-4 py-3.5 text-right">ดำเนินการ</th>
+                  <th className="px-4 py-3.5">{t('เลขที่เอกสาร / Rev', 'Doc No. / Rev')}</th>
+                  <th className="px-4 py-3.5">{t('ชื่อเอกสาร', 'Document Title')}</th>
+                  <th className="px-4 py-3.5">{t('ประเภท / หมวดหมู่', 'Type / Category')}</th>
+                  <th className="px-4 py-3.5">{t('ครบกำหนดทบทวน (พ.ศ.)', 'Review Due (B.E.)')}</th>
+                  <th className="px-4 py-3.5">{t('ความเร่งด่วน', 'Urgency')}</th>
+                  <th className="px-4 py-3.5 text-right">{t('ดำเนินการ', 'Action')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--dp-glass-border)]">
@@ -314,29 +343,33 @@ export default function ReviewDuePage() {
                     <td className="px-4 py-3.5">
                       <Link
                         href={`/documents/${item.id}`}
-                        className="dp-tabular font-bold text-[#0B8E8E] hover:underline dark:text-[#28C8C8]"
+                        className="dp-tabular font-bold text-[var(--dp-accent-strong)] hover:underline"
                       >
                         {item.docNumber} Rev {item.revisionNo}
                       </Link>
                     </td>
-                    <td className="max-w-xs px-4 py-3.5 font-medium text-[#142B46] dark:text-white">
+                    <td className="max-w-xs px-4 py-3.5 font-medium text-[var(--dp-text-primary)]">
                       {item.title}
                     </td>
-                    <td className="px-4 py-3.5 text-[#39516E] dark:text-[#E8EDF2]">
+                    <td className="px-4 py-3.5 text-[var(--dp-text-secondary)]">
                       {item.docType} · {item.category}
                     </td>
-                    <td className="dp-tabular px-4 py-3.5 font-semibold text-[#142B46] dark:text-white">
+                    <td className="dp-tabular px-4 py-3.5 font-semibold text-[var(--dp-text-primary)]">
                       {item.nextReviewDateTh}
                     </td>
                     <td className="px-4 py-3.5">
                       <span
                         className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
                           item.isOverdue
-                            ? 'bg-[#C32B83]/15 text-[#C32B83] dark:bg-[#C32B83]/25 dark:text-[#F7B7D4]'
-                            : 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                            ? 'bg-[var(--dp-danger-bg)] text-[var(--dp-danger)]'
+                            : 'bg-[var(--dp-warning-bg)] text-[var(--dp-warning)]'
                         }`}
                       >
-                        {item.urgencyLabelTh}
+                        {locale === 'en'
+                          ? item.isOverdue
+                            ? `Overdue ${Math.abs(item.daysRemaining)}d`
+                            : `Due in ${item.daysRemaining}d`
+                          : item.urgencyLabelTh}
                       </span>
                     </td>
                     <td className="px-4 py-3.5 text-right">
@@ -346,10 +379,10 @@ export default function ReviewDuePage() {
                             type="button"
                             disabled={busyId !== null}
                             onClick={() => openConfirmModal(item)}
-                            className="dp-glass-subtle inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-[#0B8E8E] hover:border-[#12A6A0] dark:text-[#28C8C8]"
+                            className="dp-glass-subtle inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-[var(--dp-accent-strong)] hover:border-[var(--dp-accent)]"
                           >
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            <span>ยืนยันคงใช้ต่อ</span>
+                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{t('ยืนยันคงใช้ต่อ', 'Confirm No Change')}</span>
                           </button>
                         )}
                         {canRevise && (
@@ -359,8 +392,8 @@ export default function ReviewDuePage() {
                             onClick={() => void handleOpenRevision(item)}
                             className="dp-btn-primary inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-semibold"
                           >
-                            <GitBranchPlus className="h-3.5 w-3.5" />
-                            <span>เปิด Revision ใหม่</span>
+                            <GitBranchPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{t('เปิด Revision ใหม่', 'New Revision')}</span>
                           </button>
                         )}
                       </div>
@@ -382,46 +415,46 @@ export default function ReviewDuePage() {
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="ยืนยันคงใช้เอกสารต่อ"
+            aria-label={t('ยืนยันคงใช้เอกสารต่อ', 'Confirm continued use')}
             onClick={(e) => e.stopPropagation()}
             className="dp-glass-elevated w-full max-w-lg rounded-2xl p-6"
           >
             <div className="flex items-center justify-between border-b border-[var(--dp-glass-border)] pb-3">
               <div>
-                <h2 className="text-base font-bold text-[#142B46] dark:text-white">
-                  ยืนยันคงใช้เอกสารต่อ (ไม่แก้ไขเนื้อหา)
+                <h2 className="text-base font-bold text-[var(--dp-text-primary)]">
+                  {t('ยืนยันคงใช้เอกสารต่อ (ไม่แก้ไขเนื้อหา)', 'Confirm Continued Use (No Change)')}
                 </h2>
-                <p className="dp-tabular text-xs text-[#0B8E8E] dark:text-[#28C8C8]">
+                <p className="dp-tabular text-xs text-[var(--dp-accent-strong)]">
                   {confirmTarget.docNumber} Rev {confirmTarget.revisionNo} — {confirmTarget.title}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setConfirmTarget(null)}
-                aria-label="ปิดหน้าต่าง"
-                className="rounded-xl p-1 text-[#5C738D]"
+                aria-label={t('ปิดหน้าต่าง', 'Close dialog')}
+                className="rounded-xl p-1 text-[var(--dp-text-muted)]"
               >
-                <X className="h-5 w-5" />
+                <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
 
             <form onSubmit={handleConfirmSubmit} className="mt-4 space-y-4">
               {modalError && (
-                <div className="rounded-2xl border border-[#C32B83]/40 bg-[#F7B7D4]/20 px-3.5 py-2.5 text-xs font-semibold text-[#C32B83]">
+                <div className="rounded-2xl border border-[var(--dp-danger-border)] bg-[var(--dp-danger-bg)] px-3.5 py-2.5 text-xs font-semibold text-[var(--dp-danger)]">
                   {modalError}
                 </div>
               )}
 
               <BuddhistDateInput
-                label="กำหนดวันที่ทบทวนครั้งถัดไป"
+                label={t('กำหนดวันที่ทบทวนครั้งถัดไป', 'Next Review Date')}
                 valueIso={nextReviewDate}
                 onChangeIso={setNextReviewDate}
                 required
               />
 
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-[#142B46] dark:text-[#E8EDF2]">
-                  ความเห็นผลการทบทวน (ถ้ามี)
+                <label className="mb-1.5 block text-xs font-semibold text-[var(--dp-text-primary)]">
+                  {t('ความเห็นผลการทบทวน (ถ้ามี)', 'Review Comments (Optional)')}
                 </label>
                 <textarea
                   rows={2}
@@ -435,16 +468,18 @@ export default function ReviewDuePage() {
                 <button
                   type="button"
                   onClick={() => setConfirmTarget(null)}
-                  className="dp-glass-subtle rounded-xl px-4 py-2 text-xs font-semibold text-[#142B46] dark:text-white"
+                  className="dp-glass-subtle rounded-xl px-4 py-2 text-xs font-semibold text-[var(--dp-text-primary)]"
                 >
-                  ยกเลิก
+                  {t('ยกเลิก', 'Cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={busyId !== null}
                   className="dp-btn-primary rounded-xl px-4 py-2 text-xs font-semibold"
                 >
-                  {busyId ? 'กำลังบันทึก...' : 'ยืนยันคงใช้ต่อ'}
+                  {busyId
+                    ? t('กำลังบันทึก...', 'Saving...')
+                    : t('ยืนยันคงใช้ต่อ', 'Confirm No Change')}
                 </button>
               </div>
             </form>

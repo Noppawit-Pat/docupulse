@@ -2,6 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
+import { useLanguage } from '@/components/LanguageProvider';
 
 export type ToastVariant = 'success' | 'error' | 'info' | 'warning';
 
@@ -29,31 +30,32 @@ const ToastContext = createContext<ToastContextValue>({
 
 const VARIANT_STYLES: Record<
   ToastVariant,
-  { border: string; iconClass: string; Icon: typeof Info }
+  { border: string; iconWrap: string; Icon: typeof Info }
 > = {
   success: {
-    border: 'border-l-4 border-l-[#0D9488] border-[#0D9488]/30',
-    iconClass: 'text-[#0D9488] dark:text-[#2DD4BF]',
+    border: 'border-[#0D9488]/35 dark:border-[#2DD4BF]/35',
+    iconWrap: 'bg-[#0D9488]/12 text-[#0F766E] dark:bg-[#14B8A6]/20 dark:text-[#2DD4BF]',
     Icon: CheckCircle2,
   },
   error: {
-    border: 'border-l-4 border-l-[#C32B83] border-[#C32B83]/35',
-    iconClass: 'text-[#C32B83] dark:text-[#F7B7D4]',
+    border: 'border-[#C32B83]/40 dark:border-[#F7B7D4]/35',
+    iconWrap: 'bg-[#C32B83]/12 text-[#BE185D] dark:bg-[#C32B83]/25 dark:text-[#F7B7D4]',
     Icon: XCircle,
   },
   warning: {
-    border: 'border-l-4 border-l-amber-500 border-amber-500/35',
-    iconClass: 'text-amber-600 dark:text-amber-300',
+    border: 'border-amber-500/40 dark:border-amber-400/35',
+    iconWrap: 'bg-amber-500/15 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300',
     Icon: AlertTriangle,
   },
   info: {
-    border: 'border-l-4 border-l-[#2563EB] border-[#2563EB]/30',
-    iconClass: 'text-[#2563EB] dark:text-blue-400',
+    border: 'border-[#2563EB]/35 dark:border-blue-400/35',
+    iconWrap: 'bg-[#2563EB]/12 text-[#1D4ED8] dark:bg-blue-500/20 dark:text-blue-300',
     Icon: Info,
   },
 };
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
+  const { t } = useLanguage();
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const dismissToast = useCallback((id: string) => {
@@ -90,7 +92,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               role="status"
               className={`dp-glass-elevated pointer-events-auto flex items-start gap-3 rounded-2xl border p-3.5 transition-all ${style.border}`}
             >
-              <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${style.iconClass}`} aria-hidden="true" />
+              <span
+                className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${style.iconWrap}`}
+              >
+                <Icon className="h-4 w-4" aria-hidden="true" />
+              </span>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-[var(--dp-text-primary)]">{item.title}</p>
                 {item.description && (
@@ -102,7 +108,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 onClick={() => dismissToast(item.id)}
-                aria-label="ปิดการแจ้งเตือน"
+                aria-label={t('ปิดการแจ้งเตือน', 'Dismiss notification')}
                 className="rounded-lg p-1 text-[var(--dp-text-muted)] transition hover:bg-[var(--dp-surface-hover)] hover:text-[var(--dp-text-primary)]"
               >
                 <X className="h-4 w-4" aria-hidden="true" />

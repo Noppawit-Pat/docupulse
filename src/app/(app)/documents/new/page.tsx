@@ -5,11 +5,13 @@ import Link from 'next/link';
 import { ArrowLeft, FilePlus2 } from 'lucide-react';
 import { useCurrentUser } from '@/components/AppShell';
 import { DocumentForm } from '@/components/DocumentForm';
+import { useLanguage } from '@/components/LanguageProvider';
 import { AccessDeniedCard } from '@/components/WorkflowUiShared';
 import { DEFAULT_APP_SETTINGS } from '@/lib/domain';
 
 export default function NewDocumentPage() {
   const { hasPerm } = useCurrentUser();
+  const { t } = useLanguage();
   const canCreate = hasPerm('documents:create');
   const [maxUploadSizeMb, setMaxUploadSizeMb] = useState(DEFAULT_APP_SETTINGS.maxUploadSizeMb);
 
@@ -36,25 +38,25 @@ export default function NewDocumentPage() {
   return (
     <div className="space-y-5">
       <section className="dp-glass flex flex-col justify-between gap-4 rounded-2xl p-5 sm:flex-row sm:items-center sm:p-6">
-        <div>
-          <p className="text-xs font-semibold text-[#0B8E8E] dark:text-[#28C8C8]">
-            Document Creation · ฉบับร่างเริ่มต้น (Rev 00)
-          </p>
-          <h1 className="mt-1 flex items-center gap-2 text-xl font-bold text-[#142B46] sm:text-2xl dark:text-white">
-            <FilePlus2 className="h-6 w-6 text-[#12A6A0]" />
-            <span>สร้างเอกสารควบคุมใหม่</span>
+        <div className="min-w-0">
+          <h1 className="flex items-center gap-2 text-xl font-bold text-[var(--dp-text-primary)] sm:text-2xl">
+            <FilePlus2 className="h-6 w-6 shrink-0 text-[var(--dp-accent)]" aria-hidden="true" />
+            <span>{t('สร้างเอกสารควบคุมใหม่', 'Create Controlled Document')}</span>
           </h1>
-          <p className="mt-1 text-xs text-[#5C738D] dark:text-[#9DB2C7]">
-            กรอกข้อมูลเอกสารและวันที่ พ.ศ. เพื่อสร้างฉบับร่าง (DRAFT) ก่อนส่งทบทวนและอนุมัติ
+          <p className="mt-1 text-xs text-[var(--dp-text-muted)]">
+            {t(
+              'กรอกข้อมูลเอกสารและวันที่ พ.ศ. เพื่อสร้างฉบับร่าง (DRAFT) ก่อนส่งทบทวนและอนุมัติ',
+              'Enter document details and Buddhist calendar dates to create a draft (Rev 00) before submitting for review.'
+            )}
           </p>
         </div>
 
         <Link
           href="/master-list"
-          className="dp-glass-subtle inline-flex items-center gap-1.5 self-start rounded-2xl px-4 py-2 text-xs font-semibold text-[#142B46] transition hover:border-[#12A6A0] dark:text-white"
+          className="dp-glass-subtle inline-flex items-center gap-1.5 self-start rounded-2xl px-4 py-2 text-xs font-semibold text-[var(--dp-text-primary)] transition hover:border-[var(--dp-accent)]"
         >
-          <ArrowLeft className="h-4 w-4" />
-          <span>กลับทะเบียนเอกสาร</span>
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <span>{t('กลับทะเบียนเอกสาร', 'Back to Master List')}</span>
         </Link>
       </section>
 

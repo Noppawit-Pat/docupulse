@@ -1,7 +1,9 @@
 'use client';
 
 import React from 'react';
-import { STATUS_LABELS_TH, type WorkflowStatus } from '@/lib/domain';
+import { useLanguage } from '@/components/LanguageProvider';
+import { type WorkflowStatus } from '@/lib/domain';
+import { getStatusLabel } from '@/lib/i18n';
 
 export interface StatusPillProps {
   status: WorkflowStatus | string;
@@ -58,8 +60,9 @@ const STATUS_STYLE_MAP: Record<WorkflowStatus, { badge: string; dot: string }> =
 };
 
 export function StatusPill({ status, size = 'sm', className = '' }: StatusPillProps) {
-  const known = status in STATUS_LABELS_TH;
-  const label = known ? STATUS_LABELS_TH[status as WorkflowStatus] : status;
+  const { locale } = useLanguage();
+  const known = status in STATUS_STYLE_MAP;
+  const label = getStatusLabel(status, locale);
   const style = known
     ? STATUS_STYLE_MAP[status as WorkflowStatus]
     : STATUS_STYLE_MAP.DRAFT;

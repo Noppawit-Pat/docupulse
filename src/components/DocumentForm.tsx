@@ -4,21 +4,24 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { FileUp, Save, X } from 'lucide-react';
 import { BuddhistDateInput } from '@/components/BuddhistDateInput';
+import { useLanguage } from '@/components/LanguageProvider';
 import { useToast } from '@/components/ToastProvider';
 import {
   DEFAULT_APP_SETTINGS,
   DOC_CATEGORIES,
   DOC_TYPES,
-  DOC_TYPE_LABELS,
   FM_SUBTYPES,
   SD_SUBTYPES,
 } from '@/lib/domain';
+import { getDocTypeLabel, type AppLocale } from '@/lib/i18n';
 import { documentMetadataSchema, formatZodErrorThai } from '@/lib/validation';
 import type { PublicDocumentRevision } from '@/lib/workflow';
 
 const ALLOWED_EXTENSIONS = new Set(['pdf', 'doc', 'docx', 'xls', 'xlsx', 'jpg', 'jpeg', 'png']);
 const FILE_TYPE_ERROR_TH =
   'รองรับเฉพาะไฟล์ PDF, Word (DOC/DOCX), Excel (XLS/XLSX) และรูปภาพ (JPG/PNG) เท่านั้น';
+const FILE_TYPE_ERROR_EN =
+  'Only PDF, Word (DOC/DOCX), Excel (XLS/XLSX), and image (JPG/PNG) files are supported.';
 
 export interface DocumentFormInitialValues {
   id?: string;
@@ -43,16 +46,19 @@ export interface DocumentFormProps {
 
 export function validateClientUploadFile(
   file: File,
-  maxUploadSizeMb: number = DEFAULT_APP_SETTINGS.maxUploadSizeMb
+  maxUploadSizeMb: number = DEFAULT_APP_SETTINGS.maxUploadSizeMb,
+  locale: AppLocale = 'th'
 ): string | null {
   const parts = file.name.trim().toLowerCase().split('.');
   const ext = parts.length > 1 ? parts[parts.length - 1] ?? '' : '';
   if (!ALLOWED_EXTENSIONS.has(ext)) {
-    return FILE_TYPE_ERROR_TH;
+    return locale === 'en' ? FILE_TYPE_ERROR_EN : FILE_TYPE_ERROR_TH;
   }
   const maxBytes = maxUploadSizeMb * 1024 * 1024;
   if (file.size > maxBytes) {
-    return `ไฟล์มีขนาดใหญ่เกินกว่าที่ระบบกำหนด (สูงสุด ${maxUploadSizeMb} MB)`;
+    return locale === 'en'
+      ? `File size exceeds the maximum limit (${maxUploadSizeMb} MB)`
+      : `ไฟล์มีขนาดใหญ่เกินกว่าที่ระบบกำหนด (สูงสุด ${maxUploadSizeMb} MB)`;
   }
   return null;
 }
@@ -65,6 +71,7 @@ export function DocumentForm({
   onCancel,
 }: DocumentFormProps) {
   const router = useRouter();
+  const { locale, t } = useLanguage();
   const { showToast } = useToast();
 
   const [docNumber, setDocNumber] = useState(initialValues?.docNumber ?? '');
@@ -112,7 +119,7 @@ export function DocumentForm({
       setFileError(null);
       return;
     }
-    const err = validateClientUploadFile(file, maxUploadSizeMb);
+    const err = validateClientUploadFile(file, maxUploadSizeMb, locale);
     if (err) {
       setSelectedFile(null);
       setFileError(err);
@@ -159,14 +166,20 @@ export function DocumentForm({
           (docType === 'SD' ? SD_SUBTYPES : FM_SUBTYPES) as readonly string[]
         ).includes(docSubtype))
     ) {
-      nextErrors.docSubtype = 'กรุณาเลือกประเภทย่อยสำหรับเอกสารประเภทนี้';
+      nextErrors.docSubtype = t(
+        'กรุณาเลือกประเภทย่อยสำหรับเอกสารประเภทนี้',
+        'Please select a document subtype'
+      );
     }
 
     if (!parsed.success || Object.keys(nextErrors).length > 0) {
       setFieldErrors(nextErrors);
       setSubmitError(
         Object.keys(nextErrors).length > 0
-          ? 'กรุณาตรวจสอบข้อมูลที่ระบุให้ครบถ้วนและถูกต้อง'
+          ? t(
+              'กรุณาตรวจสอบข้อมูลที่ระบุให้ครบถ้วนและถูกต้อง',
+              'Please verify all required fields are filled out accurately'
+            )
           : formatZodErrorThai(parsed.error!)
       );
       return;
@@ -190,7 +203,13 @@ export function DocumentForm({
       const data = await res.json().catch(() => null);
 
       if (!res.ok || !data?.document) {
-        setSubmitError(data?.error ?? 'ไม่สามารถบันทึกข้อมูลเอกสารได้ กรุณาตรวจสอบข้อมูลอีกครั้ง');
+        setSubmitError(
+          data?.error ??
+            t(
+              'ไม่สามารถบันทึกข้อมูลเอกสารได้ กรุณาตรวจสอบข้อมูลอีกครั้ง',
+              'Failed to save document metadata. Please review your entries.'
+            )
+        );
         return;
       }
 
@@ -209,9 +228,16 @@ export function DocumentForm({
         const uploadData = await uploadRes.json().catch(() => null);
         if (!uploadRes.ok) {
           showToast({
-            title: 'บันทึกฉบับร่างแล้ว แต่อัปโหลดไฟล์ไม่สำเร็จ',
+            title: t(
+              'บันทึกฉบับร่างแล้ว แต่อัปโหลดไฟล์ไม่สำเร็จ',
+              'Draft saved, but file upload failed'
+            ),
             description:
-              uploadData?.error ?? 'สามารถอัปโหลดไฟล์แนบอีกครั้งได้ในหน้ารายละเอียดเอกสาร',
+              uploadData?.error ??
+              t(
+                'สามารถอัปโหลดไฟล์แนบอีกครั้งได้ในหน้ารายละเอียดเอกสาร',
+                'You can re-upload the attachment on the document detail page.'
+              ),
             variant: 'warning',
           });
           if (onSuccess) {
@@ -227,7 +253,10 @@ export function DocumentForm({
       }
 
       showToast({
-        title: mode === 'create' ? 'สร้างเอกสารฉบับร่างสำเร็จ' : 'บันทึกการแก้ไขฉบับร่างแล้ว',
+        title:
+          mode === 'create'
+            ? t('สร้างเอกสารฉบับร่างสำเร็จ', 'Draft document created')
+            : t('บันทึกการแก้ไขฉบับร่างแล้ว', 'Draft updated'),
         description: `${savedDoc.docNumber} Rev ${savedDoc.revisionNo}`,
         variant: 'success',
       });
@@ -238,7 +267,9 @@ export function DocumentForm({
         router.push(`/documents/${savedDoc.id}`);
       }
     } catch {
-      setSubmitError('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อบันทึกข้อมูลได้');
+      setSubmitError(
+        t('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อบันทึกข้อมูลได้', 'Cannot connect to server to save document')
+      );
     } finally {
       setSubmitting(false);
     }
@@ -249,7 +280,7 @@ export function DocumentForm({
       {submitError && (
         <div
           role="alert"
-          className="rounded-2xl border border-[#C32B83]/40 bg-[#F7B7D4]/20 px-4 py-3 text-xs font-semibold text-[#C32B83] dark:text-[#F7B7D4]"
+          className="rounded-2xl border border-[#C32B83]/40 bg-[var(--dp-danger-soft)] px-4 py-3 text-xs font-semibold text-[var(--dp-danger)]"
         >
           {submitError}
         </div>
@@ -259,9 +290,10 @@ export function DocumentForm({
         <div>
           <label
             htmlFor="doc-number"
-            className="mb-1.5 block text-xs font-semibold text-[#142B46] dark:text-[#E8EDF2]"
+            className="mb-1.5 block text-xs font-semibold text-[var(--dp-text-primary)]"
           >
-            เลขที่เอกสาร <span className="text-[#C32B83]">*</span>
+            {t('เลขที่เอกสาร', 'Document Number')}{' '}
+            <span className="text-[var(--dp-danger)]">*</span>
           </label>
           <input
             id="doc-number"
@@ -269,13 +301,13 @@ export function DocumentForm({
             value={docNumber}
             disabled={mode === 'edit' && Boolean(initialValues?.isRevision)}
             onChange={(e) => setDocNumber(e.target.value)}
-            placeholder="เช่น QM-MGT-001"
-            className={`dp-input dp-tabular w-full rounded-2xl px-3.5 py-2.5 text-sm ${
+            placeholder={t('เช่น QM-MGT-001', 'e.g. QM-MGT-001')}
+            className={`dp-input dp-tabular w-full rounded-xl px-3.5 py-2.5 text-base sm:text-sm ${
               fieldErrors.docNumber ? 'border-[#C32B83]' : ''
             } ${mode === 'edit' && initialValues?.isRevision ? 'cursor-not-allowed opacity-65' : ''}`}
           />
           {fieldErrors.docNumber && (
-            <p className="mt-1 px-1 text-xs font-medium text-[#C32B83] dark:text-[#F7B7D4]">
+            <p className="mt-1 px-1 text-xs font-medium text-[var(--dp-danger)]">
               {fieldErrors.docNumber}
             </p>
           )}
@@ -284,22 +316,23 @@ export function DocumentForm({
         <div>
           <label
             htmlFor="doc-title"
-            className="mb-1.5 block text-xs font-semibold text-[#142B46] dark:text-[#E8EDF2]"
+            className="mb-1.5 block text-xs font-semibold text-[var(--dp-text-primary)]"
           >
-            ชื่อเอกสาร <span className="text-[#C32B83]">*</span>
+            {t('ชื่อเอกสาร', 'Document Title')}{' '}
+            <span className="text-[var(--dp-danger)]">*</span>
           </label>
           <input
             id="doc-title"
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="ระบุชื่อเอกสารควบคุม"
-            className={`dp-input w-full rounded-2xl px-3.5 py-2.5 text-sm ${
+            placeholder={t('ระบุชื่อเอกสารควบคุม', 'Enter controlled document title')}
+            className={`dp-input w-full rounded-xl px-3.5 py-2.5 text-base sm:text-sm ${
               fieldErrors.title ? 'border-[#C32B83]' : ''
             }`}
           />
           {fieldErrors.title && (
-            <p className="mt-1 px-1 text-xs font-medium text-[#C32B83] dark:text-[#F7B7D4]">
+            <p className="mt-1 px-1 text-xs font-medium text-[var(--dp-danger)]">
               {fieldErrors.title}
             </p>
           )}
@@ -308,26 +341,27 @@ export function DocumentForm({
         <div>
           <label
             htmlFor="doc-type"
-            className="mb-1.5 block text-xs font-semibold text-[#142B46] dark:text-[#E8EDF2]"
+            className="mb-1.5 block text-xs font-semibold text-[var(--dp-text-primary)]"
           >
-            ประเภทเอกสารหลัก <span className="text-[#C32B83]">*</span>
+            {t('ประเภทเอกสารหลัก', 'Document Type')}{' '}
+            <span className="text-[var(--dp-danger)]">*</span>
           </label>
           <select
             id="doc-type"
             value={docType}
             onChange={(e) => handleDocTypeChange(e.target.value)}
-            className={`dp-input w-full rounded-2xl px-3.5 py-2.5 text-sm ${
+            className={`dp-input w-full rounded-xl px-3.5 py-2.5 text-base sm:text-sm ${
               fieldErrors.docType ? 'border-[#C32B83]' : ''
             }`}
           >
             {DOC_TYPES.map((code) => (
               <option key={code} value={code}>
-                {DOC_TYPE_LABELS[code].th}
+                {getDocTypeLabel(code, locale)}
               </option>
             ))}
           </select>
           {fieldErrors.docType && (
-            <p className="mt-1 px-1 text-xs font-medium text-[#C32B83] dark:text-[#F7B7D4]">
+            <p className="mt-1 px-1 text-xs font-medium text-[var(--dp-danger)]">
               {fieldErrors.docType}
             </p>
           )}
@@ -337,19 +371,19 @@ export function DocumentForm({
           <div>
             <label
               htmlFor="doc-subtype"
-              className="mb-1.5 block text-xs font-semibold text-[#142B46] dark:text-[#E8EDF2]"
+              className="mb-1.5 block text-xs font-semibold text-[var(--dp-text-primary)]"
             >
-              ประเภทย่อย <span className="text-[#C32B83]">*</span>
+              {t('ประเภทย่อย', 'Subtype')} <span className="text-[var(--dp-danger)]">*</span>
             </label>
             <select
               id="doc-subtype"
               value={docSubtype}
               onChange={(e) => setDocSubtype(e.target.value)}
-              className={`dp-input w-full rounded-2xl px-3.5 py-2.5 text-sm ${
+              className={`dp-input w-full rounded-xl px-3.5 py-2.5 text-base sm:text-sm ${
                 fieldErrors.docSubtype ? 'border-[#C32B83]' : ''
               }`}
             >
-              <option value="">-- เลือกประเภทย่อย --</option>
+              <option value="">{t('-- เลือกประเภทย่อย --', '-- Select subtype --')}</option>
               {subtypeOptions.map((sub) => (
                 <option key={sub} value={sub}>
                   {sub}
@@ -357,7 +391,7 @@ export function DocumentForm({
               ))}
             </select>
             {fieldErrors.docSubtype && (
-              <p className="mt-1 px-1 text-xs font-medium text-[#C32B83] dark:text-[#F7B7D4]">
+              <p className="mt-1 px-1 text-xs font-medium text-[var(--dp-danger)]">
                 {fieldErrors.docSubtype}
               </p>
             )}
@@ -367,15 +401,15 @@ export function DocumentForm({
         <div>
           <label
             htmlFor="doc-category"
-            className="mb-1.5 block text-xs font-semibold text-[#142B46] dark:text-[#E8EDF2]"
+            className="mb-1.5 block text-xs font-semibold text-[var(--dp-text-primary)]"
           >
-            หมวดหมู่ <span className="text-[#C32B83]">*</span>
+            {t('หมวดหมู่', 'Category')} <span className="text-[var(--dp-danger)]">*</span>
           </label>
           <select
             id="doc-category"
             value={category}
             onChange={(e) => setCategory(e.target.value)}
-            className={`dp-input w-full rounded-2xl px-3.5 py-2.5 text-sm ${
+            className={`dp-input w-full rounded-xl px-3.5 py-2.5 text-base sm:text-sm ${
               fieldErrors.category ? 'border-[#C32B83]' : ''
             }`}
           >
@@ -386,14 +420,14 @@ export function DocumentForm({
             ))}
           </select>
           {fieldErrors.category && (
-            <p className="mt-1 px-1 text-xs font-medium text-[#C32B83] dark:text-[#F7B7D4]">
+            <p className="mt-1 px-1 text-xs font-medium text-[var(--dp-danger)]">
               {fieldErrors.category}
             </p>
           )}
         </div>
 
         <BuddhistDateInput
-          label="วันที่เริ่มใช้ / วันประกาศใช้"
+          label={t('วันที่เริ่มใช้ / วันประกาศใช้', 'Effective Date')}
           valueIso={effectiveDate}
           onChangeIso={setEffectiveDate}
           required
@@ -401,7 +435,7 @@ export function DocumentForm({
         />
 
         <BuddhistDateInput
-          label="วันที่ทบทวนเอกสารครั้งถัดไป"
+          label={t('วันที่ทบทวนเอกสารครั้งถัดไป', 'Next Review Date')}
           valueIso={nextReviewDate}
           onChangeIso={setNextReviewDate}
           required
@@ -411,17 +445,20 @@ export function DocumentForm({
         <div className="sm:col-span-2">
           <label
             htmlFor="doc-notes"
-            className="mb-1.5 block text-xs font-semibold text-[#142B46] dark:text-[#E8EDF2]"
+            className="mb-1.5 block text-xs font-semibold text-[var(--dp-text-primary)]"
           >
-            หมายเหตุ
+            {t('หมายเหตุ', 'Notes')}
           </label>
           <textarea
             id="doc-notes"
             rows={3}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            placeholder="รายละเอียดเพิ่มเติมหรือขอบเขตการใช้เอกสาร (ถ้ามี)"
-            className="dp-input w-full rounded-2xl px-3.5 py-2.5 text-sm"
+            placeholder={t(
+              'รายละเอียดเพิ่มเติมหรือขอบเขตการใช้เอกสาร (ถ้ามี)',
+              'Additional notes or document scope (optional)'
+            )}
+            className="dp-input w-full rounded-xl px-3.5 py-2.5 text-base sm:text-sm"
           />
         </div>
 
@@ -429,19 +466,22 @@ export function DocumentForm({
           <div className="sm:col-span-2">
             <label
               htmlFor="doc-upload-file"
-              className="mb-1.5 block text-xs font-semibold text-[#142B46] dark:text-[#E8EDF2]"
+              className="mb-1.5 block text-xs font-semibold text-[var(--dp-text-primary)]"
             >
-              แนบไฟล์เอกสาร (PDF, DOC/DOCX, XLS/XLSX, JPG/PNG สูงสุด {maxUploadSizeMb} MB)
+              {t(
+                `แนบไฟล์เอกสาร (PDF, DOC/DOCX, XLS/XLSX, JPG/PNG สูงสุด ${maxUploadSizeMb} MB)`,
+                `Attach Document File (PDF, DOC/DOCX, XLS/XLSX, JPG/PNG up to ${maxUploadSizeMb} MB)`
+              )}
             </label>
-            <div className="dp-glass-subtle flex flex-wrap items-center justify-between gap-3 rounded-2xl p-3.5">
+            <div className="dp-glass-subtle flex flex-wrap items-center justify-between gap-3 rounded-xl p-3.5">
               <div className="flex items-center gap-2.5">
-                <FileUp className="h-5 w-5 text-[#12A6A0]" />
+                <FileUp className="h-5 w-5 text-[var(--dp-accent)]" aria-hidden="true" />
                 <input
                   id="doc-upload-file"
                   type="file"
                   accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png"
                   onChange={handleFileChange}
-                  className="text-xs text-[#39516E] file:mr-3 file:rounded-xl file:border-0 file:bg-[#12A6A0]/15 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[#0B8E8E] dark:text-[#E8EDF2]"
+                  className="text-xs text-[var(--dp-text-secondary)] file:mr-3 file:rounded-xl file:border-0 file:bg-[#0D9488]/15 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[var(--dp-accent-strong)]"
                 />
               </div>
               {selectedFile && (
@@ -451,15 +491,15 @@ export function DocumentForm({
                     setSelectedFile(null);
                     setFileError(null);
                   }}
-                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-[#C32B83] hover:bg-[#C32B83]/10"
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-[var(--dp-danger)] hover:bg-[var(--dp-danger-soft)]"
                 >
-                  <X className="h-3.5 w-3.5" />
-                  <span>เอาไฟล์ออก</span>
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{t('เอาไฟล์ออก', 'Remove file')}</span>
                 </button>
               )}
             </div>
             {fileError && (
-              <p className="mt-1 px-1 text-xs font-medium text-[#C32B83] dark:text-[#F7B7D4]">
+              <p className="mt-1 px-1 text-xs font-medium text-[var(--dp-danger)]">
                 {fileError}
               </p>
             )}
@@ -472,23 +512,23 @@ export function DocumentForm({
           <button
             type="button"
             onClick={onCancel}
-            className="dp-glass-subtle rounded-2xl px-4 py-2.5 text-xs font-semibold text-[#142B46] dark:text-white"
+            className="dp-btn-secondary rounded-xl px-4 py-2.5 text-xs font-semibold"
           >
-            ยกเลิก
+            {t('ยกเลิก', 'Cancel')}
           </button>
         )}
         <button
           type="submit"
           disabled={submitting}
-          className="dp-btn-primary inline-flex items-center gap-2 rounded-2xl px-5 py-2.5 text-xs font-semibold"
+          className="dp-btn-primary inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-xs font-semibold"
         >
-          <Save className="h-4 w-4" />
+          <Save className="h-4 w-4" aria-hidden="true" />
           <span>
             {submitting
-              ? 'กำลังบันทึก...'
+              ? t('กำลังบันทึก...', 'Saving...')
               : mode === 'create'
-                ? 'บันทึกฉบับร่าง'
-                : 'บันทึกการแก้ไข'}
+                ? t('บันทึกฉบับร่าง', 'Save Draft')
+                : t('บันทึกการแก้ไข', 'Save Changes')}
           </span>
         </button>
       </div>

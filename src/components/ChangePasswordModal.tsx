@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
+import { useLanguage } from '@/components/LanguageProvider';
 import { useToast } from '@/components/ToastProvider';
 
 export interface ChangePasswordModalProps {
@@ -25,6 +26,7 @@ export interface ChangePasswordModalProps {
 
 export function ChangePasswordModal({ open, onClose, user }: ChangePasswordModalProps) {
   const router = useRouter();
+  const { t } = useLanguage();
   const { showToast } = useToast();
   const currentInputRef = useRef<HTMLInputElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
@@ -95,31 +97,52 @@ export function ChangePasswordModal({ open, onClose, user }: ChangePasswordModal
     setErrorMsg(null);
 
     if (!currentPassword) {
-      setErrorMsg('กรุณาระบุรหัสผ่านปัจจุบัน');
+      setErrorMsg(t('กรุณาระบุรหัสผ่านปัจจุบัน', 'Please enter your current password'));
       return;
     }
     if (currentPassword.length > 256) {
-      setErrorMsg('รหัสผ่านปัจจุบันต้องมีความยาวไม่เกิน 256 ตัวอักษร');
+      setErrorMsg(
+        t(
+          'รหัสผ่านปัจจุบันต้องมีความยาวไม่เกิน 256 ตัวอักษร',
+          'Current password must be at most 256 characters'
+        )
+      );
       return;
     }
     if (newPassword.length < 8) {
-      setErrorMsg('รหัสผ่านใหม่ต้องมีอย่างน้อย 8 ตัวอักษร');
+      setErrorMsg(
+        t('รหัสผ่านใหม่ต้องมีอย่างน้อย 8 ตัวอักษร', 'New password must be at least 8 characters')
+      );
       return;
     }
     if (newPassword.length > 256) {
-      setErrorMsg('รหัสผ่านใหม่ต้องมีความยาวไม่เกิน 256 ตัวอักษร');
+      setErrorMsg(
+        t(
+          'รหัสผ่านใหม่ต้องมีความยาวไม่เกิน 256 ตัวอักษร',
+          'New password must be at most 256 characters'
+        )
+      );
       return;
     }
     if (newPassword.trim().length === 0) {
-      setErrorMsg('รหัสผ่านใหม่ต้องไม่เป็นช่องว่างทั้งหมด');
+      setErrorMsg(
+        t('รหัสผ่านใหม่ต้องไม่เป็นช่องว่างทั้งหมด', 'New password cannot contain only whitespace')
+      );
       return;
     }
     if (newPassword === currentPassword) {
-      setErrorMsg('รหัสผ่านใหม่ต้องแตกต่างจากรหัสผ่านปัจจุบัน');
+      setErrorMsg(
+        t(
+          'รหัสผ่านใหม่ต้องแตกต่างจากรหัสผ่านปัจจุบัน',
+          'New password must differ from current password'
+        )
+      );
       return;
     }
     if (newPassword !== confirmPassword) {
-      setErrorMsg('รหัสผ่านใหม่และการยืนยันรหัสผ่านไม่ตรงกัน');
+      setErrorMsg(
+        t('รหัสผ่านใหม่และการยืนยันรหัสผ่านไม่ตรงกัน', 'New password and confirmation do not match')
+      );
       return;
     }
 
@@ -139,13 +162,22 @@ export function ChangePasswordModal({ open, onClose, user }: ChangePasswordModal
         return;
       }
       if (!res.ok) {
-        setErrorMsg(data?.error ?? 'ไม่สามารถเปลี่ยนรหัสผ่านได้ กรุณาตรวจสอบข้อมูลอีกครั้ง');
+        setErrorMsg(
+          data?.error ??
+            t(
+              'ไม่สามารถเปลี่ยนรหัสผ่านได้ กรุณาตรวจสอบข้อมูลอีกครั้ง',
+              'Unable to change password. Please verify your entries.'
+            )
+        );
         return;
       }
 
       showToast({
-        title: 'เปลี่ยนรหัสผ่านสำเร็จ',
-        description: 'บันทึกการเปลี่ยนรหัสผ่านเรียบร้อยแล้ว และออกจากระบบบนอุปกรณ์อื่นให้อัตโนมัติ',
+        title: t('เปลี่ยนรหัสผ่านสำเร็จ', 'Password updated'),
+        description: t(
+          'บันทึกการเปลี่ยนรหัสผ่านเรียบร้อยแล้ว และออกจากระบบบนอุปกรณ์อื่นให้อัตโนมัติ',
+          'Your password was updated and other active device sessions were signed out.'
+        ),
         variant: 'success',
       });
       setCurrentPassword('');
@@ -154,7 +186,9 @@ export function ChangePasswordModal({ open, onClose, user }: ChangePasswordModal
       onClose();
       router.refresh();
     } catch {
-      setErrorMsg('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่อีกครั้ง');
+      setErrorMsg(
+        t('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่อีกครั้ง', 'Cannot connect to server. Please try again.')
+      );
     } finally {
       setSubmitting(false);
     }
@@ -162,19 +196,19 @@ export function ChangePasswordModal({ open, onClose, user }: ChangePasswordModal
 
   const passwordRules = [
     {
-      label: 'ความยาวอย่างน้อย 8 ตัวอักษร',
+      label: t('ความยาวอย่างน้อย 8 ตัวอักษร', 'At least 8 characters'),
       passed: newPassword.length >= 8 && newPassword.length <= 256,
     },
     {
-      label: 'ไม่เป็นช่องว่างทั้งหมด',
+      label: t('ไม่เป็นช่องว่างทั้งหมด', 'Not whitespace-only'),
       passed: newPassword.trim().length > 0,
     },
     {
-      label: 'แตกต่างจากรหัสผ่านปัจจุบัน',
+      label: t('แตกต่างจากรหัสผ่านปัจจุบัน', 'Different from current'),
       passed: Boolean(newPassword) && newPassword !== currentPassword,
     },
     {
-      label: 'ยืนยันรหัสผ่านใหม่ตรงกัน',
+      label: t('ยืนยันรหัสผ่านใหม่ตรงกัน', 'Confirmation matches'),
       passed: Boolean(confirmPassword) && newPassword === confirmPassword,
     },
   ];
@@ -188,7 +222,7 @@ export function ChangePasswordModal({ open, onClose, user }: ChangePasswordModal
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="เปลี่ยนรหัสผ่าน"
+        aria-label={t('เปลี่ยนรหัสผ่าน', 'Change Password')}
         onClick={(e) => e.stopPropagation()}
         className="dp-glass-elevated max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl p-6"
       >
@@ -199,7 +233,7 @@ export function ChangePasswordModal({ open, onClose, user }: ChangePasswordModal
             </div>
             <div className="min-w-0">
               <h2 className="text-base font-bold text-[var(--dp-text-primary)]">
-                เปลี่ยนรหัสผ่าน
+                {t('เปลี่ยนรหัสผ่าน', 'Change Password')}
               </h2>
               <p className="truncate text-xs text-[var(--dp-text-muted)]">
                 {user.fullName} (@{user.username})
@@ -211,7 +245,7 @@ export function ChangePasswordModal({ open, onClose, user }: ChangePasswordModal
             type="button"
             onClick={handleClose}
             disabled={submitting}
-            aria-label="ปิดหน้าต่างเปลี่ยนรหัสผ่าน"
+            aria-label={t('ปิดหน้าต่างเปลี่ยนรหัสผ่าน', 'Close change password dialog')}
             className="rounded-xl p-1.5 text-[var(--dp-text-muted)] transition hover:bg-[var(--dp-surface-hover)] hover:text-[var(--dp-text-primary)] disabled:opacity-50"
           >
             <X className="h-5 w-5" aria-hidden="true" />
@@ -221,8 +255,10 @@ export function ChangePasswordModal({ open, onClose, user }: ChangePasswordModal
         <div className="dp-glass-subtle mt-4 flex items-start gap-2.5 rounded-xl p-3 text-xs leading-relaxed text-[var(--dp-text-secondary)]">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--dp-accent)]" aria-hidden="true" />
           <p>
-            รหัสผ่านใหม่ต้องมี 8–256 ตัวอักษรและไม่ซ้ำกับรหัสผ่านปัจจุบัน
-            เมื่อบันทึกสำเร็จระบบจะออกจากอุปกรณ์อื่นให้อัตโนมัติ โดยเครื่องนี้ยังใช้งานต่อได้ทันที
+            {t(
+              'รหัสผ่านใหม่ต้องมี 8–256 ตัวอักษรและไม่ซ้ำกับรหัสผ่านปัจจุบัน เมื่อบันทึกสำเร็จระบบจะออกจากอุปกรณ์อื่นให้อัตโนมัติ โดยเครื่องนี้ยังใช้งานต่อได้ทันที',
+              'Choose 8–256 characters different from your current password. Other device sessions will be signed out automatically while this session remains active.'
+            )}
           </p>
         </div>
 
@@ -230,7 +266,7 @@ export function ChangePasswordModal({ open, onClose, user }: ChangePasswordModal
           {errorMsg && (
             <div
               role="alert"
-              className="flex items-start gap-2.5 rounded-xl border border-[#C32B83]/40 bg-[#F7B7D4]/25 px-3.5 py-3 text-xs font-medium text-[#9D174D] dark:bg-[#C32B83]/20 dark:text-[#F7B7D4]"
+              className="flex items-start gap-2.5 rounded-xl border border-[#C32B83]/40 bg-[var(--dp-danger-soft)] px-3.5 py-3 text-xs font-medium text-[var(--dp-danger)]"
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{errorMsg}</span>
@@ -242,7 +278,7 @@ export function ChangePasswordModal({ open, onClose, user }: ChangePasswordModal
               htmlFor="modal-current-password"
               className="mb-1.5 block text-xs font-semibold text-[var(--dp-text-primary)]"
             >
-              รหัสผ่านปัจจุบัน
+              {t('รหัสผ่านปัจจุบัน', 'Current Password')}
             </label>
             <div className="relative">
               <input
@@ -252,14 +288,18 @@ export function ChangePasswordModal({ open, onClose, user }: ChangePasswordModal
                 autoComplete="current-password"
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
-                placeholder="กรอกรหัสผ่านปัจจุบัน"
+                placeholder={t('กรอกรหัสผ่านปัจจุบัน', 'Enter current password')}
                 className="dp-input w-full rounded-xl py-2.5 pl-3.5 pr-10 text-base sm:text-sm"
                 disabled={submitting}
               />
               <button
                 type="button"
                 onClick={() => setShowCurrent((prev) => !prev)}
-                aria-label={showCurrent ? 'ซ่อนอักขระรหัสเดิม' : 'แสดงอักขระรหัสเดิม'}
+                aria-label={
+                  showCurrent
+                    ? t('ซ่อนอักขระรหัสเดิม', 'Hide current input')
+                    : t('แสดงอักขระรหัสเดิม', 'Show current input')
+                }
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-[var(--dp-text-muted)] transition hover:text-[var(--dp-text-primary)]"
               >
                 {showCurrent ? (
@@ -276,7 +316,7 @@ export function ChangePasswordModal({ open, onClose, user }: ChangePasswordModal
               htmlFor="modal-new-password"
               className="mb-1.5 block text-xs font-semibold text-[var(--dp-text-primary)]"
             >
-              รหัสผ่านใหม่ (อย่างน้อย 8 ตัวอักษร)
+              {t('รหัสผ่านใหม่ (อย่างน้อย 8 ตัวอักษร)', 'New Password (min 8 characters)')}
             </label>
             <div className="relative">
               <input
@@ -285,14 +325,18 @@ export function ChangePasswordModal({ open, onClose, user }: ChangePasswordModal
                 autoComplete="new-password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="กำหนดรหัสผ่านใหม่"
+                placeholder={t('กำหนดรหัสผ่านใหม่', 'Enter new password')}
                 className="dp-input w-full rounded-xl py-2.5 pl-3.5 pr-10 text-base sm:text-sm"
                 disabled={submitting}
               />
               <button
                 type="button"
                 onClick={() => setShowNew((prev) => !prev)}
-                aria-label={showNew ? 'ซ่อนอักขระรหัสตั้งใหม่' : 'แสดงอักขระรหัสตั้งใหม่'}
+                aria-label={
+                  showNew
+                    ? t('ซ่อนอักขระรหัสตั้งใหม่', 'Hide new input')
+                    : t('แสดงอักขระรหัสตั้งใหม่', 'Show new input')
+                }
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-[var(--dp-text-muted)] transition hover:text-[var(--dp-text-primary)]"
               >
                 {showNew ? (
@@ -309,7 +353,7 @@ export function ChangePasswordModal({ open, onClose, user }: ChangePasswordModal
               htmlFor="modal-confirm-password"
               className="mb-1.5 block text-xs font-semibold text-[var(--dp-text-primary)]"
             >
-              ยืนยันรหัสผ่านใหม่
+              {t('ยืนยันรหัสผ่านใหม่', 'Confirm New Password')}
             </label>
             <div className="relative">
               <input
@@ -318,14 +362,18 @@ export function ChangePasswordModal({ open, onClose, user }: ChangePasswordModal
                 autoComplete="new-password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="กรอกรหัสผ่านใหม่อีกครั้ง"
+                placeholder={t('กรอกรหัสผ่านใหม่อีกครั้ง', 'Re-enter new password')}
                 className="dp-input w-full rounded-xl py-2.5 pl-3.5 pr-10 text-base sm:text-sm"
                 disabled={submitting}
               />
               <button
                 type="button"
                 onClick={() => setShowConfirm((prev) => !prev)}
-                aria-label={showConfirm ? 'ซ่อนอักขระยืนยัน' : 'แสดงอักขระยืนยัน'}
+                aria-label={
+                  showConfirm
+                    ? t('ซ่อนอักขระยืนยัน', 'Hide confirm input')
+                    : t('แสดงอักขระยืนยัน', 'Show confirm input')
+                }
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-[var(--dp-text-muted)] transition hover:text-[var(--dp-text-primary)]"
               >
                 {showConfirm ? (
@@ -339,7 +387,7 @@ export function ChangePasswordModal({ open, onClose, user }: ChangePasswordModal
 
           <ul
             data-testid="password-checklist"
-            aria-label="เกณฑ์ความปลอดภัยรหัสผ่าน"
+            aria-label={t('เกณฑ์ความปลอดภัยรหัสผ่าน', 'Password requirements')}
             className="dp-glass-subtle grid grid-cols-1 gap-1.5 rounded-xl p-3 sm:grid-cols-2"
           >
             {passwordRules.map((rule) => (
@@ -352,7 +400,10 @@ export function ChangePasswordModal({ open, onClose, user }: ChangePasswordModal
                 }`}
               >
                 {rule.passed ? (
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--dp-accent)]" aria-hidden="true" />
+                  <CheckCircle2
+                    className="h-3.5 w-3.5 shrink-0 text-[var(--dp-accent)]"
+                    aria-hidden="true"
+                  />
                 ) : (
                   <Circle className="h-3.5 w-3.5 shrink-0 opacity-50" aria-hidden="true" />
                 )}
@@ -368,7 +419,7 @@ export function ChangePasswordModal({ open, onClose, user }: ChangePasswordModal
               disabled={submitting}
               className="dp-btn-secondary rounded-xl px-4 py-2 text-xs font-semibold"
             >
-              ยกเลิก
+              {t('ยกเลิก', 'Cancel')}
             </button>
             <button
               type="submit"
@@ -376,7 +427,11 @@ export function ChangePasswordModal({ open, onClose, user }: ChangePasswordModal
               className="dp-btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold"
             >
               <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-              <span>{submitting ? 'กำลังบันทึกรหัสผ่าน...' : 'บันทึกรหัสผ่านใหม่'}</span>
+              <span>
+                {submitting
+                  ? t('กำลังบันทึกรหัสผ่าน...', 'Saving...')
+                  : t('บันทึกรหัสผ่านใหม่', 'Save New Password')}
+              </span>
             </button>
           </div>
         </form>

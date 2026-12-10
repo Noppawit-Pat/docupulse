@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Eye, FilterX, Search } from 'lucide-react';
 import { useCurrentUser } from '@/components/AppShell';
 import { BuddhistDateFilterInput } from '@/components/BuddhistDateInput';
+import { useLanguage } from '@/components/LanguageProvider';
 import {
   ErrorRetryCard,
   PaginationBar,
@@ -27,6 +28,7 @@ interface ReadLogItem {
 
 export default function ReadsPage() {
   const { hasPerm } = useCurrentUser();
+  const { t } = useLanguage();
   const canViewAll = hasPerm('reads:view_all');
 
   const [q, setQ] = useState('');
@@ -63,7 +65,9 @@ export default function ReadsPage() {
       const res = await fetch(`/api/reads?${params.toString()}`, { cache: 'no-store' });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data) {
-        setErrorMsg(data?.error ?? 'ไม่สามารถโหลดบันทึกการอ่านเอกสารได้');
+        setErrorMsg(
+          data?.error ?? t('ไม่สามารถโหลดบันทึกการอ่านเอกสารได้', 'Unable to load read audit logs')
+        );
         setItems([]);
       } else {
         setItems(Array.isArray(data.items) ? data.items : []);
@@ -71,41 +75,52 @@ export default function ReadsPage() {
         setTotalPages(Number(data.totalPages ?? 1));
       }
     } catch {
-      setErrorMsg('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อโหลดบันทึกการอ่านได้');
+      setErrorMsg(
+        t(
+          'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อโหลดบันทึกการอ่านได้',
+          'Unable to connect to the server to load read logs'
+        )
+      );
       setItems([]);
     } finally {
       setLoading(false);
     }
-  }, [isFromValid, isToValid, page, pageSize, q, actionType, fromDate, toDate]);
+  }, [isFromValid, isToValid, page, pageSize, q, actionType, fromDate, toDate, t]);
 
   useEffect(() => {
-    const t = window.setTimeout(() => {
+    const tmr = window.setTimeout(() => {
       void loadReads();
     }, 120);
-    return () => window.clearTimeout(t);
+    return () => window.clearTimeout(tmr);
   }, [loadReads]);
 
   return (
     <div className="space-y-5">
       <section className="dp-glass rounded-2xl p-5 sm:p-6">
-        <p className="text-xs font-semibold text-[#0B8E8E] dark:text-[#28C8C8]">
-          Read & Acknowledgement Audit
-        </p>
-        <h1 className="mt-1 flex items-center gap-2 text-xl font-bold text-[#142B46] sm:text-2xl dark:text-white">
-          <Eye className="h-6 w-6 text-[#12A6A0]" />
-          <span>บันทึกการอ่านและการรับทราบเอกสาร</span>
+        <h1 className="flex items-center gap-2 text-xl font-bold text-[var(--dp-text-primary)] sm:text-2xl">
+          <Eye className="h-6 w-6 shrink-0 text-[var(--dp-accent)]" aria-hidden="true" />
+          <span>{t('บันทึกการอ่านและการรับทราบเอกสาร', 'Document Read & Acknowledgement Log')}</span>
         </h1>
-        <p className="mt-1 text-xs text-[#5C738D] dark:text-[#9DB2C7]">
+        <p className="mt-1 text-xs text-[var(--dp-text-muted)]">
           {canViewAll
-            ? 'แสดงประวัติการเปิดดูเอกสาร (VIEW) และการกดรับทราบ (ACKNOWLEDGE) ของบุคลากรทั้งหมด'
-            : 'แสดงประวัติการเปิดดูและรับทราบเอกสารของคุณ'}
+            ? t(
+                'แสดงประวัติการเปิดดูเอกสาร (VIEW) และการกดรับทราบ (ACKNOWLEDGE) ของบุคลากรทั้งหมด',
+                'Audit log of all staff document views (VIEW) and read acknowledgements (ACKNOWLEDGE).'
+              )
+            : t(
+                'แสดงประวัติการเปิดดูและรับทราบเอกสารของคุณ',
+                'History of your document views and read acknowledgements.'
+              )}
         </p>
       </section>
 
       <section className="dp-glass rounded-2xl p-4 sm:p-5">
         <div className="grid gap-3 md:grid-cols-12">
           <div className="relative md:col-span-5">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5C738D]" />
+            <Search
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--dp-text-muted)]"
+              aria-hidden="true"
+            />
             <input
               type="text"
               value={q}
@@ -113,7 +128,11 @@ export default function ReadsPage() {
                 setQ(e.target.value);
                 setPage(1);
               }}
-              placeholder="ค้นหาเลขที่เอกสาร, ชื่อเอกสาร, ชื่อผู้อ่าน, แผนก..."
+              aria-label={t('ค้นหาบันทึกการอ่านเอกสาร', 'Search read audit logs')}
+              placeholder={t(
+                'ค้นหาเลขที่เอกสาร, ชื่อเอกสาร, ชื่อผู้อ่าน, แผนก...',
+                'Search doc no., title, reader, department...'
+              )}
               className="dp-input w-full rounded-2xl py-2 pl-10 pr-3.5 text-xs sm:text-sm"
             />
           </div>
@@ -125,12 +144,14 @@ export default function ReadsPage() {
                 setActionType(e.target.value);
                 setPage(1);
               }}
-              aria-label="กรองประเภทการอ่าน"
+              aria-label={t('กรองประเภทการอ่าน', 'Filter by activity type')}
               className="dp-input w-full rounded-2xl px-3 py-2 text-xs sm:text-sm"
             >
-              <option value="">ทุกประเภทกิจกรรม</option>
-              <option value="VIEW">เปิดดูเอกสาร (VIEW)</option>
-              <option value="ACKNOWLEDGE">รับทราบเอกสาร (ACKNOWLEDGE)</option>
+              <option value="">{t('ทุกประเภทกิจกรรม', 'All activity types')}</option>
+              <option value="VIEW">{t('เปิดดูเอกสาร (VIEW)', 'Viewed (VIEW)')}</option>
+              <option value="ACKNOWLEDGE">
+                {t('รับทราบเอกสาร (ACKNOWLEDGE)', 'Acknowledged (ACKNOWLEDGE)')}
+              </option>
             </select>
           </div>
 
@@ -141,9 +162,9 @@ export default function ReadsPage() {
                 setFromDate(next);
                 setPage(1);
               }}
-              ariaLabel="วันที่ตั้งแต่ (พ.ศ.)"
+              ariaLabel={t('วันที่ตั้งแต่ (พ.ศ.)', 'From date (B.E.)')}
               invalid={!isFromValid}
-              placeholder="ตั้งแต่ (DD/MM/BBBB)"
+              placeholder={t('ตั้งแต่ (DD/MM/BBBB)', 'From (DD/MM/BBBB)')}
               align="left"
             />
           </div>
@@ -155,9 +176,9 @@ export default function ReadsPage() {
                 setToDate(next);
                 setPage(1);
               }}
-              ariaLabel="วันที่ถึง (พ.ศ.)"
+              ariaLabel={t('วันที่ถึง (พ.ศ.)', 'To date (B.E.)')}
               invalid={!isToValid}
-              placeholder="ถึง (DD/MM/BBBB)"
+              placeholder={t('ถึง (DD/MM/BBBB)', 'To (DD/MM/BBBB)')}
               align="right"
               className="flex-1"
             />
@@ -171,10 +192,10 @@ export default function ReadsPage() {
                   setToDate('');
                   setPage(1);
                 }}
-                aria-label="ล้างตัวกรอง"
-                className="dp-glass-subtle shrink-0 rounded-xl p-2 text-[#C32B83]"
+                aria-label={t('ล้างตัวกรอง', 'Clear filters')}
+                className="dp-glass-subtle shrink-0 rounded-xl p-2 text-[var(--dp-danger)]"
               >
-                <FilterX className="h-4 w-4" />
+                <FilterX className="h-4 w-4" aria-hidden="true" />
               </button>
             )}
           </div>
@@ -187,8 +208,8 @@ export default function ReadsPage() {
         ) : errorMsg ? (
           <ErrorRetryCard message={errorMsg} onRetry={loadReads} />
         ) : items.length === 0 ? (
-          <div className="p-10 text-center text-xs text-[#5C738D] dark:text-[#9DB2C7]">
-            ไม่พบประวัติการอ่านเอกสาร
+          <div className="p-10 text-center text-xs text-[var(--dp-text-muted)]">
+            {t('ไม่พบประวัติการอ่านเอกสาร', 'No document read logs found')}
           </div>
         ) : (
           <>
@@ -196,49 +217,51 @@ export default function ReadsPage() {
               <table className="w-full min-w-[780px] border-collapse text-left text-xs sm:text-[13px]">
                 <thead>
                   <tr
-                    className="border-b border-[var(--dp-glass-border)] text-xs font-bold text-[#39516E] dark:text-[#E8EDF2]"
+                    className="border-b border-[var(--dp-glass-border)] text-xs font-bold text-[var(--dp-text-secondary)]"
                     style={{ backgroundColor: 'var(--dp-table-header)' }}
                   >
-                    <th className="px-4 py-3.5">วัน-เวลา (พ.ศ.)</th>
-                    <th className="px-4 py-3.5">เลขที่เอกสาร / Rev</th>
-                    <th className="px-4 py-3.5">ชื่อเอกสาร</th>
-                    <th className="px-4 py-3.5">ผู้ใช้งาน</th>
-                    <th className="px-4 py-3.5">แผนก</th>
-                    <th className="px-4 py-3.5">กิจกรรม</th>
+                    <th className="px-4 py-3.5">{t('วัน-เวลา (พ.ศ.)', 'Date & Time (B.E.)')}</th>
+                    <th className="px-4 py-3.5">{t('เลขที่เอกสาร / Rev', 'Doc No. / Rev')}</th>
+                    <th className="px-4 py-3.5">{t('ชื่อเอกสาร', 'Document Title')}</th>
+                    <th className="px-4 py-3.5">{t('ผู้ใช้งาน', 'User')}</th>
+                    <th className="px-4 py-3.5">{t('แผนก', 'Department')}</th>
+                    <th className="px-4 py-3.5">{t('กิจกรรม', 'Activity')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--dp-glass-border)]">
                   {items.map((item) => (
                     <tr key={item.id} className="transition hover:bg-[var(--dp-table-row-hover)]">
-                      <td className="dp-tabular whitespace-nowrap px-4 py-3.5 text-[#5C738D] dark:text-[#9DB2C7]">
+                      <td className="dp-tabular whitespace-nowrap px-4 py-3.5 text-[var(--dp-text-muted)]">
                         {item.readAtTh}
                       </td>
                       <td className="px-4 py-3.5">
                         <Link
                           href={`/documents/${item.revisionId}`}
-                          className="dp-tabular font-bold text-[#0B8E8E] hover:underline dark:text-[#28C8C8]"
+                          className="dp-tabular font-bold text-[var(--dp-accent-strong)] hover:underline"
                         >
                           {item.docNumber} Rev {item.revisionNo}
                         </Link>
                       </td>
-                      <td className="max-w-xs px-4 py-3.5 font-medium text-[#142B46] dark:text-white">
+                      <td className="max-w-xs px-4 py-3.5 font-medium text-[var(--dp-text-primary)]">
                         {item.docTitle}
                       </td>
-                      <td className="px-4 py-3.5 font-semibold text-[#142B46] dark:text-white">
+                      <td className="px-4 py-3.5 font-semibold text-[var(--dp-text-primary)]">
                         {item.userName}
                       </td>
-                      <td className="px-4 py-3.5 text-[#39516E] dark:text-[#E8EDF2]">
+                      <td className="px-4 py-3.5 text-[var(--dp-text-secondary)]">
                         {item.department || '—'}
                       </td>
                       <td className="px-4 py-3.5">
                         <span
                           className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
                             item.actionType === 'ACKNOWLEDGE'
-                              ? 'border-[#12A6A0]/45 bg-[#12A6A0]/15 text-[#0B8E8E] dark:text-[#28C8C8]'
-                              : 'border-[#2E6BC6]/35 bg-[#2E6BC6]/10 text-[#2E6BC6] dark:text-[#9FC2FA]'
+                              ? 'border-[var(--dp-accent)]/40 bg-[var(--dp-accent-soft)] text-[var(--dp-accent-strong)]'
+                              : 'border-[var(--dp-info-border)] bg-[var(--dp-info-bg)] text-[var(--dp-info)]'
                           }`}
                         >
-                          {item.actionLabelTh}
+                          {item.actionType === 'ACKNOWLEDGE'
+                            ? t(item.actionLabelTh, 'Acknowledged')
+                            : t(item.actionLabelTh, 'Viewed')}
                         </span>
                       </td>
                     </tr>

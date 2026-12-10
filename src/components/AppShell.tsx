@@ -42,9 +42,12 @@ import {
 import { ChangePasswordModal } from '@/components/ChangePasswordModal';
 import { DocuPulseLogo } from '@/components/DocuPulseLogo';
 import { GlobalSearchModal } from '@/components/GlobalSearchModal';
+import { useLanguage } from '@/components/LanguageProvider';
+import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { useTheme } from '@/components/ThemeProvider';
 import { useToast } from '@/components/ToastProvider';
 import { DEFAULT_ROLE_PERMISSIONS, type PermissionCode, type UserRole } from '@/lib/domain';
+import { getRoleDisplayLabel } from '@/lib/i18n';
 
 export interface AppShellUser {
   id: string;
@@ -88,39 +91,50 @@ const SIDEBAR_STORAGE_KEY = 'docupulse-sidebar-collapsed';
 
 interface NavItem {
   href: string;
-  label: string;
+  labelTh: string;
+  labelEn: string;
   icon: typeof LayoutDashboard;
   requiresPermission?: PermissionCode;
 }
 
-const NAV_GROUPS: ReadonlyArray<{ title: string; items: readonly NavItem[] }> = [
+const NAV_GROUPS: ReadonlyArray<{
+  titleTh: string;
+  titleEn: string;
+  items: readonly NavItem[];
+}> = [
   {
-    title: 'เอกสารหลัก',
+    titleTh: 'เอกสารหลัก',
+    titleEn: 'Core Documents',
     items: [
-      { href: '/', label: 'แดชบอร์ด', icon: LayoutDashboard },
-      { href: '/master-list', label: 'ทะเบียนเอกสาร', icon: BookOpenCheck },
+      { href: '/', labelTh: 'แดชบอร์ด', labelEn: 'Dashboard', icon: LayoutDashboard },
+      { href: '/master-list', labelTh: 'ทะเบียนเอกสาร', labelEn: 'Master List', icon: BookOpenCheck },
       {
         href: '/in-progress',
-        label: 'เอกสารระหว่างดำเนินการ',
+        labelTh: 'เอกสารระหว่างดำเนินการ',
+        labelEn: 'In-Progress Documents',
         icon: ClipboardList,
         requiresPermission: 'documents:view_non_active',
       },
-      { href: '/review-due', label: 'ครบกำหนดทบทวน', icon: BellRing },
+      { href: '/review-due', labelTh: 'ครบกำหนดทบทวน', labelEn: 'Review Due', icon: BellRing },
     ],
   },
   {
-    title: 'กระบวนการควบคุม',
+    titleTh: 'กระบวนการควบคุม',
+    titleEn: 'Control Workflows',
     items: [
-      { href: '/publications', label: 'บันทึกประกาศใช้', icon: BadgeCheck },
-      { href: '/revisions', label: 'บันทึกการแก้ไข', icon: History },
-      { href: '/copies', label: 'บันทึกการทำสำเนา', icon: Copy },
-      { href: '/reads', label: 'บันทึกการอ่านเอกสาร', icon: Eye },
-      { href: '/cancellations', label: 'ยกเลิก / ทำลาย', icon: ArchiveX },
+      { href: '/publications', labelTh: 'บันทึกประกาศใช้', labelEn: 'Publications', icon: BadgeCheck },
+      { href: '/revisions', labelTh: 'บันทึกการแก้ไข', labelEn: 'Revision History', icon: History },
+      { href: '/copies', labelTh: 'บันทึกการทำสำเนา', labelEn: 'Controlled Copies', icon: Copy },
+      { href: '/reads', labelTh: 'บันทึกการอ่านเอกสาร', labelEn: 'Read Logs', icon: Eye },
+      { href: '/cancellations', labelTh: 'ยกเลิก / ทำลาย', labelEn: 'Cancel / Destroy', icon: ArchiveX },
     ],
   },
   {
-    title: 'รายงาน',
-    items: [{ href: '/reports', label: 'รายงาน / พิมพ์', icon: FileSpreadsheet }],
+    titleTh: 'รายงาน',
+    titleEn: 'Reports',
+    items: [
+      { href: '/reports', labelTh: 'รายงาน / พิมพ์', labelEn: 'Reports & Print', icon: FileSpreadsheet },
+    ],
   },
 ];
 
@@ -139,6 +153,7 @@ export interface AppShellProps {
 export function AppShell({ user, children }: AppShellProps) {
   const pathname = usePathname() || '/';
   const router = useRouter();
+  const { locale, t } = useLanguage();
   const { theme, toggleTheme } = useTheme();
   const { showToast } = useToast();
 
@@ -262,36 +277,50 @@ export function AppShell({ user, children }: AppShellProps) {
       // Redirect even if network hiccups
     } finally {
       setLoggingOut(false);
-      showToast({ title: 'ออกจากระบบแล้ว', variant: 'info' });
+      showToast({ title: t('ออกจากระบบแล้ว', 'Signed out'), variant: 'info' });
       router.push('/login');
       router.refresh();
     }
   };
 
   const adminLinks = useMemo(() => {
-    const links: NavItem[] = [];
+    const links: Array<{ href: string; label: string; icon: typeof Users }> = [];
     if (canManageUsers) {
-      links.push({ href: '/admin/users', label: 'จัดการผู้ใช้งาน', icon: Users });
+      links.push({
+        href: '/admin/users',
+        label: t('จัดการผู้ใช้งาน', 'User Management'),
+        icon: Users,
+      });
     }
     if (canManageRbac) {
-      links.push({ href: '/admin/rbac', label: 'จัดการสิทธิ์ RBAC', icon: ShieldCheck });
+      links.push({
+        href: '/admin/rbac',
+        label: t('จัดการสิทธิ์ RBAC', 'RBAC Permissions'),
+        icon: ShieldCheck,
+      });
     }
     if (canAccessSettings) {
-      links.push({ href: '/settings', label: 'ตั้งค่า & Backup', icon: Settings });
+      links.push({
+        href: '/settings',
+        label: t('ตั้งค่า & Backup', 'Settings & Backup'),
+        icon: Settings,
+      });
     }
     return links;
-  }, [canManageUsers, canManageRbac, canAccessSettings]);
+  }, [canManageUsers, canManageRbac, canAccessSettings, t]);
 
   const isAdminRouteActive = useMemo(
     () => adminLinks.some((item) => isRouteActive(pathname, item.href)),
     [adminLinks, pathname]
   );
 
+  const roleLabel = getRoleDisplayLabel(user.role, user.roleName, locale);
+
   return (
     <CurrentUserContext.Provider value={{ user, permissions, hasPerm }}>
       <div className="dp-canvas flex min-h-dvh w-full">
         <a href="#main-content" className="dp-skip-link">
-          ข้ามไปยังเนื้อหาหลัก
+          {t('ข้ามไปยังเนื้อหาหลัก', 'Skip to main content')}
         </a>
 
         {/* Desktop Collapsible Navigation Rail (>= 1024px) */}
@@ -308,15 +337,27 @@ export function AppShell({ user, children }: AppShellProps) {
                 collapsed ? 'flex-col gap-2.5' : 'justify-between gap-2 px-1'
               }`}
             >
-              <Link href="/" aria-label="หน้าหลัก DocuPulse" className="min-w-0">
+              <Link
+                href="/"
+                aria-label={t('หน้าหลัก DocuPulse', 'DocuPulse Home')}
+                className="min-w-0"
+              >
                 <DocuPulseLogo collapsed={collapsed} />
               </Link>
 
               <button
                 type="button"
                 onClick={handleToggleCollapse}
-                aria-label={collapsed ? 'ขยายแถบเมนูด้านข้าง' : 'ยุบแถบเมนูด้านข้าง'}
-                title={collapsed ? 'ขยายแถบเมนูด้านข้าง' : 'ยุบแถบเมนูด้านข้าง'}
+                aria-label={
+                  collapsed
+                    ? t('ขยายแถบเมนูด้านข้าง', 'Expand sidebar')
+                    : t('ยุบแถบเมนูด้านข้าง', 'Collapse sidebar')
+                }
+                title={
+                  collapsed
+                    ? t('ขยายแถบเมนูด้านข้าง', 'Expand sidebar')
+                    : t('ยุบแถบเมนูด้านข้าง', 'Collapse sidebar')
+                }
                 className="dp-btn-secondary flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[var(--dp-text-secondary)]"
               >
                 {collapsed ? (
@@ -327,12 +368,12 @@ export function AppShell({ user, children }: AppShellProps) {
               </button>
             </div>
 
-            <nav aria-label="เมนูหลัก" className="flex-1 space-y-5 overflow-y-auto pr-0.5">
+            <nav aria-label={t('เมนูหลัก', 'Main navigation')} className="flex-1 space-y-5 overflow-y-auto pr-0.5">
               {NAV_GROUPS.map((group) => (
-                <div key={group.title}>
+                <div key={group.titleEn}>
                   {!collapsed && (
                     <p className="mb-1.5 px-2.5 text-xs font-semibold tracking-wide text-[var(--dp-text-muted)]">
-                      {group.title}
+                      {t(group.titleTh, group.titleEn)}
                     </p>
                   )}
                   <ul className="space-y-1">
@@ -343,12 +384,13 @@ export function AppShell({ user, children }: AppShellProps) {
                       .map((item) => {
                         const active = isRouteActive(pathname, item.href);
                         const Icon = item.icon;
+                        const label = t(item.labelTh, item.labelEn);
                         return (
                           <li key={item.href}>
                             <Link
                               href={item.href}
-                              title={item.label}
-                              aria-label={item.label}
+                              title={label}
+                              aria-label={label}
                               aria-current={active ? 'page' : undefined}
                               className={`group relative flex items-center rounded-xl py-2.5 text-[13.5px] font-medium transition ${
                                 collapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
@@ -372,7 +414,7 @@ export function AppShell({ user, children }: AppShellProps) {
                                 }`}
                                 aria-hidden="true"
                               />
-                              {!collapsed && <span className="truncate">{item.label}</span>}
+                              {!collapsed && <span className="truncate">{label}</span>}
                             </Link>
                           </li>
                         );
@@ -388,21 +430,29 @@ export function AppShell({ user, children }: AppShellProps) {
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Persistent Top Command Bar */}
           <header className="dp-header-glass sticky top-0 z-30 border-b px-4 py-2.5 sm:px-6">
-            <div className="mx-auto flex min-h-[42px] max-w-7xl items-center justify-between gap-3">
-              <div className="flex min-w-0 flex-1 items-center gap-3">
-                <Link href="/" className="lg:hidden" aria-label="หน้าหลัก">
+            <div className="mx-auto flex min-h-[42px] max-w-7xl items-center justify-between gap-2.5 sm:gap-3">
+              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                <Link href="/" className="lg:hidden" aria-label={t('หน้าหลัก', 'Home')}>
                   <DocuPulseLogo showText={false} size="sm" />
                 </Link>
 
                 <button
                   type="button"
                   onClick={() => setSearchOpen(true)}
-                  aria-label="ค้นหาเอกสารทั่วทั้งระบบ (Ctrl + K)"
+                  aria-label={t(
+                    'ค้นหาเอกสารทั่วทั้งระบบ (Ctrl + K)',
+                    'Search documents globally (Ctrl + K)'
+                  )}
                   className="dp-input flex w-full max-w-md items-center justify-between gap-2 rounded-xl px-3.5 py-2 text-left text-xs sm:text-sm"
                 >
                   <span className="flex min-w-0 items-center gap-2 text-[var(--dp-text-muted)]">
                     <Search className="h-4 w-4 shrink-0 text-[var(--dp-accent)]" aria-hidden="true" />
-                    <span className="truncate">ค้นหาเอกสาร เลขที่ ชื่อ หรือ พ.ศ....</span>
+                    <span className="truncate">
+                      {t(
+                        'ค้นหาเอกสาร เลขที่ ชื่อ หรือ พ.ศ....',
+                        'Search doc no., title, or year...'
+                      )}
+                    </span>
                   </span>
                   <kbd className="hidden rounded-lg border border-[var(--dp-glass-border)] bg-[var(--dp-glass-subtle)] px-2 py-0.5 text-xs font-semibold text-[var(--dp-text-muted)] sm:inline-block">
                     Ctrl + K
@@ -417,19 +467,25 @@ export function AppShell({ user, children }: AppShellProps) {
                     className="dp-btn-primary hidden items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold sm:inline-flex"
                   >
                     <Plus className="h-4 w-4" aria-hidden="true" />
-                    <span>สร้างเอกสารใหม่</span>
+                    <span>{t('สร้างเอกสารใหม่', 'New Document')}</span>
                   </Link>
                 )}
+
+                <LanguageSwitcher className="hidden sm:inline-flex" />
 
                 <button
                   type="button"
                   onClick={toggleTheme}
                   aria-label={
                     theme === 'light'
-                      ? 'สลับโหมดสีเป็น Dark Mode'
-                      : 'สลับโหมดสีเป็น Light Mode'
+                      ? t('สลับโหมดสีเป็น Dark Mode', 'Switch color mode to Dark Mode')
+                      : t('สลับโหมดสีเป็น Light Mode', 'Switch color mode to Light Mode')
                   }
-                  title={theme === 'light' ? 'สลับเป็น Dark Mode' : 'สลับเป็น Light Mode'}
+                  title={
+                    theme === 'light'
+                      ? t('สลับเป็น Dark Mode', 'Switch to Dark Mode')
+                      : t('สลับเป็น Light Mode', 'Switch to Light Mode')
+                  }
                   className="dp-btn-secondary inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold"
                 >
                   {theme === 'light' ? (
@@ -452,7 +508,7 @@ export function AppShell({ user, children }: AppShellProps) {
                     onClick={() => setUserMenuOpen((prev) => !prev)}
                     aria-haspopup="menu"
                     aria-expanded={userMenuOpen}
-                    aria-label="เมนูผู้ใช้งาน"
+                    aria-label={t('เมนูผู้ใช้งาน', 'User menu')}
                     className={`dp-btn-secondary inline-flex items-center gap-2 rounded-xl px-2.5 py-1.5 sm:px-3 ${
                       userMenuOpen || isAdminRouteActive
                         ? 'border-[var(--dp-accent)] ring-2 ring-[#0D9488]/20'
@@ -467,7 +523,7 @@ export function AppShell({ user, children }: AppShellProps) {
                         {user.fullName}
                       </div>
                       <div className="text-xs font-medium text-[var(--dp-accent-strong)]">
-                        {user.roleName ?? user.role}
+                        {roleLabel}
                       </div>
                     </div>
                     <ChevronDown
@@ -481,7 +537,7 @@ export function AppShell({ user, children }: AppShellProps) {
                   {userMenuOpen && (
                     <div
                       role="menu"
-                      aria-label="เมนูผู้ใช้งาน"
+                      aria-label={t('เมนูผู้ใช้งาน', 'User menu')}
                       data-testid="user-menu-dropdown"
                       className="dp-glass-elevated absolute right-0 top-full z-50 mt-2 w-64 origin-top-right rounded-2xl p-2"
                     >
@@ -494,7 +550,7 @@ export function AppShell({ user, children }: AppShellProps) {
                           {user.department ? ` · ${user.department}` : ''}
                         </div>
                         <span className="mt-1.5 inline-flex items-center rounded-md bg-[#0D9488]/12 px-2 py-0.5 text-xs font-semibold text-[var(--dp-accent-strong)] dark:bg-[#14B8A6]/20">
-                          {user.roleName ?? user.role}
+                          {roleLabel}
                         </span>
                       </div>
 
@@ -509,14 +565,14 @@ export function AppShell({ user, children }: AppShellProps) {
                           className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium text-[var(--dp-text-secondary)] transition hover:bg-[var(--dp-surface-hover)] hover:text-[var(--dp-text-primary)]"
                         >
                           <KeyRound className="h-4 w-4 shrink-0 text-[var(--dp-accent)]" aria-hidden="true" />
-                          <span>เปลี่ยนรหัสผ่าน</span>
+                          <span>{t('เปลี่ยนรหัสผ่าน', 'Change Password')}</span>
                         </button>
                       </div>
 
                       {adminLinks.length > 0 && (
                         <div className="mt-1.5 border-t border-[var(--dp-glass-border)] pt-1.5">
                           <p className="px-3 py-1 text-xs font-semibold text-[var(--dp-text-muted)]">
-                            ผู้ดูแลระบบ
+                            {t('ผู้ดูแลระบบ', 'Administration')}
                           </p>
                           <div className="space-y-0.5">
                             {adminLinks.map((item) => {
@@ -553,8 +609,8 @@ export function AppShell({ user, children }: AppShellProps) {
                           }}
                           className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium text-[var(--dp-text-secondary)] transition hover:bg-[var(--dp-surface-hover)] hover:text-[var(--dp-text-primary)]"
                         >
-                          <HelpCircle className="h-4 w-4 shrink-0 text-[#2563EB] dark:text-blue-400" aria-hidden="true" />
-                          <span>คู่มือการใช้งานย่อ</span>
+                          <HelpCircle className="h-4 w-4 shrink-0 text-[var(--dp-info)]" aria-hidden="true" />
+                          <span>{t('คู่มือการใช้งานย่อ', 'Quick User Guide')}</span>
                         </button>
                       </div>
 
@@ -567,10 +623,10 @@ export function AppShell({ user, children }: AppShellProps) {
                             setUserMenuOpen(false);
                             handleLogout();
                           }}
-                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-semibold text-[#C32B83] transition hover:bg-[#C32B83]/10 disabled:opacity-50 dark:text-[#F7B7D4] dark:hover:bg-[#C32B83]/20"
+                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-semibold text-[var(--dp-danger)] transition hover:bg-[var(--dp-danger-soft)] disabled:opacity-50"
                         >
                           <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-                          <span>ออกจากระบบ</span>
+                          <span>{t('ออกจากระบบ', 'Sign Out')}</span>
                         </button>
                       </div>
                     </div>
@@ -592,7 +648,7 @@ export function AppShell({ user, children }: AppShellProps) {
 
         {/* Mobile Floating Glass Bottom Dock (< 1024px) */}
         <nav
-          aria-label="แถบนำทางมือถือ"
+          aria-label={t('แถบนำทางมือถือ', 'Mobile navigation')}
           className="dp-glass-elevated fixed bottom-3 left-3 right-3 z-40 flex items-center justify-around rounded-2xl px-2 py-1.5 lg:hidden"
         >
           <Link
@@ -602,7 +658,7 @@ export function AppShell({ user, children }: AppShellProps) {
             }`}
           >
             <LayoutDashboard className="h-5 w-5" aria-hidden="true" />
-            <span>หน้าหลัก</span>
+            <span>{t('หน้าหลัก', 'Home')}</span>
           </Link>
 
           <Link
@@ -614,13 +670,13 @@ export function AppShell({ user, children }: AppShellProps) {
             }`}
           >
             <BookOpenCheck className="h-5 w-5" aria-hidden="true" />
-            <span>ทะเบียน</span>
+            <span>{t('ทะเบียน', 'Register')}</span>
           </Link>
 
           {canCreateDoc ? (
             <Link
               href="/documents/new"
-              aria-label="สร้างเอกสารใหม่"
+              aria-label={t('สร้างเอกสารใหม่', 'Create new document')}
               className="dp-btn-primary -mt-5 flex h-12 w-12 items-center justify-center rounded-2xl shadow-lg"
             >
               <Plus className="h-6 w-6" aria-hidden="true" />
@@ -629,7 +685,7 @@ export function AppShell({ user, children }: AppShellProps) {
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              aria-label="ค้นหาเอกสาร"
+              aria-label={t('ค้นหาเอกสาร', 'Search documents')}
               className="dp-btn-primary -mt-5 flex h-12 w-12 items-center justify-center rounded-2xl shadow-lg"
             >
               <Search className="h-5 w-5" aria-hidden="true" />
@@ -645,17 +701,17 @@ export function AppShell({ user, children }: AppShellProps) {
             }`}
           >
             <BellRing className="h-5 w-5" aria-hidden="true" />
-            <span>ทบทวน</span>
+            <span>{t('ทบทวน', 'Review')}</span>
           </Link>
 
           <button
             type="button"
             onClick={() => setMobileMenuOpen(true)}
-            aria-label="เมนูทั้งหมด"
+            aria-label={t('เมนูทั้งหมด', 'All menus')}
             className="flex min-h-[44px] min-w-[52px] flex-col items-center justify-center gap-0.5 rounded-xl px-2.5 py-1 text-xs font-medium text-[var(--dp-text-muted)]"
           >
             <Menu className="h-5 w-5" aria-hidden="true" />
-            <span>เมนู</span>
+            <span>{t('เมนู', 'Menu')}</span>
           </button>
         </nav>
 
@@ -669,32 +725,33 @@ export function AppShell({ user, children }: AppShellProps) {
             <div
               role="dialog"
               aria-modal="true"
-              aria-label="เมนูระบบควบคุมเอกสารทั้งหมด"
+              aria-label={t('เมนูระบบควบคุมเอกสารทั้งหมด', 'All document control menus')}
               onClick={(e) => e.stopPropagation()}
               className="dp-glass-elevated max-h-[82dvh] w-full overflow-y-auto rounded-t-2xl p-5"
             >
-              <div className="mb-4 flex items-center justify-between">
+              <div className="mb-4 flex items-center justify-between gap-2">
                 <div>
                   <p className="text-sm font-bold text-[var(--dp-text-primary)]">{user.fullName}</p>
-                  <p className="text-xs text-[var(--dp-accent-strong)]">
-                    {user.roleName ?? user.role}
-                  </p>
+                  <p className="text-xs text-[var(--dp-accent-strong)]">{roleLabel}</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setMobileMenuOpen(false)}
-                  aria-label="ปิดเมนู"
-                  className="rounded-xl p-2 text-[var(--dp-text-muted)] hover:bg-[var(--dp-surface-hover)]"
-                >
-                  <X className="h-5 w-5" aria-hidden="true" />
-                </button>
+                <div className="flex items-center gap-2">
+                  <LanguageSwitcher />
+                  <button
+                    type="button"
+                    onClick={() => setMobileMenuOpen(false)}
+                    aria-label={t('ปิดเมนู', 'Close menu')}
+                    className="rounded-xl p-2 text-[var(--dp-text-muted)] hover:bg-[var(--dp-surface-hover)]"
+                  >
+                    <X className="h-5 w-5" aria-hidden="true" />
+                  </button>
+                </div>
               </div>
 
               <div className="space-y-4">
                 {NAV_GROUPS.map((group) => (
-                  <div key={group.title}>
+                  <div key={group.titleEn}>
                     <p className="mb-1.5 text-xs font-semibold text-[var(--dp-text-muted)]">
-                      {group.title}
+                      {t(group.titleTh, group.titleEn)}
                     </p>
                     <div className="grid grid-cols-2 gap-2">
                       {group.items
@@ -715,8 +772,11 @@ export function AppShell({ user, children }: AppShellProps) {
                                   : 'border-[var(--dp-glass-border)] bg-[var(--dp-glass-subtle)] text-[var(--dp-text-primary)]'
                               }`}
                             >
-                              <Icon className="h-4 w-4 shrink-0 text-[var(--dp-accent)]" aria-hidden="true" />
-                              <span className="truncate">{item.label}</span>
+                              <Icon
+                                className="h-4 w-4 shrink-0 text-[var(--dp-accent)]"
+                                aria-hidden="true"
+                              />
+                              <span className="truncate">{t(item.labelTh, item.labelEn)}</span>
                             </Link>
                           );
                         })}
@@ -727,7 +787,7 @@ export function AppShell({ user, children }: AppShellProps) {
                 {adminLinks.length > 0 && (
                   <div>
                     <p className="mb-1.5 text-xs font-semibold text-[var(--dp-text-muted)]">
-                      ผู้ดูแลระบบ
+                      {t('ผู้ดูแลระบบ', 'Administration')}
                     </p>
                     <div className="grid grid-cols-2 gap-2">
                       {adminLinks.map((item) => {
@@ -739,7 +799,10 @@ export function AppShell({ user, children }: AppShellProps) {
                             onClick={() => setMobileMenuOpen(false)}
                             className="flex min-h-[44px] items-center gap-2 rounded-xl border border-[var(--dp-glass-border)] bg-[var(--dp-glass-subtle)] px-3 py-2.5 text-xs font-semibold text-[var(--dp-text-primary)]"
                           >
-                            <Icon className="h-4 w-4 shrink-0 text-[#2563EB] dark:text-blue-400" aria-hidden="true" />
+                            <Icon
+                              className="h-4 w-4 shrink-0 text-[var(--dp-info)]"
+                              aria-hidden="true"
+                            />
                             <span className="truncate">{item.label}</span>
                           </Link>
                         );
@@ -758,7 +821,7 @@ export function AppShell({ user, children }: AppShellProps) {
                     className="dp-btn-secondary flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold"
                   >
                     <KeyRound className="h-4 w-4 text-[var(--dp-accent)]" aria-hidden="true" />
-                    <span>เปลี่ยนรหัสผ่าน</span>
+                    <span>{t('เปลี่ยนรหัสผ่าน', 'Change Password')}</span>
                   </button>
                   <button
                     type="button"
@@ -768,17 +831,17 @@ export function AppShell({ user, children }: AppShellProps) {
                     }}
                     className="dp-btn-secondary flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold"
                   >
-                    <HelpCircle className="h-4 w-4 text-[#2563EB] dark:text-blue-400" aria-hidden="true" />
-                    <span>คู่มือการใช้งานย่อ</span>
+                    <HelpCircle className="h-4 w-4 text-[var(--dp-info)]" aria-hidden="true" />
+                    <span>{t('คู่มือการใช้งานย่อ', 'Quick User Guide')}</span>
                   </button>
                   <button
                     type="button"
                     onClick={handleLogout}
                     disabled={loggingOut}
-                    className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#C32B83]/35 bg-[#F7B7D4]/25 px-4 py-2.5 text-xs font-semibold text-[#C32B83] dark:text-[#F7B7D4]"
+                    className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#C32B83]/35 bg-[var(--dp-danger-soft)] px-4 py-2.5 text-xs font-semibold text-[var(--dp-danger)]"
                   >
                     <LogOut className="h-4 w-4" aria-hidden="true" />
-                    <span>ออกจากระบบ</span>
+                    <span>{t('ออกจากระบบ', 'Sign Out')}</span>
                   </button>
                 </div>
               </div>
@@ -796,7 +859,7 @@ export function AppShell({ user, children }: AppShellProps) {
             <div
               role="dialog"
               aria-modal="true"
-              aria-label="คู่มือการใช้งานย่อ DocuPulse"
+              aria-label={t('คู่มือการใช้งานย่อ DocuPulse', 'DocuPulse Quick User Guide')}
               onClick={(e) => e.stopPropagation()}
               className="dp-glass-elevated max-h-[85dvh] w-full max-w-2xl overflow-y-auto rounded-2xl p-6"
             >
@@ -805,10 +868,13 @@ export function AppShell({ user, children }: AppShellProps) {
                   <DocuPulseLogo showText={false} showSubtitle={false} size="sm" />
                   <div>
                     <h2 className="text-base font-bold text-[var(--dp-text-primary)]">
-                      คู่มือการใช้งานย่อ
+                      {t('คู่มือการใช้งานย่อ', 'Quick User Guide')}
                     </h2>
                     <p className="text-xs text-[var(--dp-text-muted)]">
-                      ระบบควบคุมเอกสารคุณภาพห้องปฏิบัติการ (DocuPulse)
+                      {t(
+                        'ระบบควบคุมเอกสารคุณภาพห้องปฏิบัติการ (DocuPulse)',
+                        'Medical Laboratory Quality Document Control System (DocuPulse)'
+                      )}
                     </p>
                   </div>
                 </div>
@@ -816,7 +882,7 @@ export function AppShell({ user, children }: AppShellProps) {
                   ref={manualCloseBtnRef}
                   type="button"
                   onClick={() => setManualOpen(false)}
-                  aria-label="ปิดคู่มือ"
+                  aria-label={t('ปิดคู่มือ', 'Close quick guide')}
                   className="rounded-xl p-1.5 text-[var(--dp-text-muted)] hover:bg-[var(--dp-surface-hover)]"
                 >
                   <X className="h-5 w-5" aria-hidden="true" />
@@ -826,42 +892,63 @@ export function AppShell({ user, children }: AppShellProps) {
               <div className="mt-4 space-y-3 text-sm text-[var(--dp-text-secondary)]">
                 <div className="dp-glass-subtle rounded-xl p-4">
                   <h3 className="font-bold text-[var(--dp-text-primary)]">
-                    1. วงจรชีวิตเอกสาร 9 สถานะ
+                    {t('1. วงจรชีวิตเอกสาร 9 สถานะ', '1. 9-State Document Lifecycle')}
                   </h3>
                   <p className="mt-1 text-xs leading-relaxed">
-                    ฉบับร่าง (DRAFT) → รอทบทวน → ทบทวนแล้ว → รออนุมัติ → อนุมัติแล้ว → ใช้งาน (ACTIVE)
-                    โดยเมื่อประกาศใช้ฉบับแก้ไขใหม่ ระบบจะยกเลิกฉบับเดิมและสำเนาเก่าให้อัตโนมัติ
+                    {t(
+                      'ฉบับร่าง (DRAFT) → รอทบทวน → ทบทวนแล้ว → รออนุมัติ → อนุมัติแล้ว → ใช้งาน (ACTIVE) โดยเมื่อประกาศใช้ฉบับแก้ไขใหม่ ระบบจะยกเลิกฉบับเดิมและสำเนาเก่าให้อัตโนมัติ',
+                      'Draft → Pending Review → Reviewed → Pending Approval → Approved → Active. Publishing a new revision automatically supersedes prior active revisions and recalls old copies.'
+                    )}
                   </p>
                 </div>
 
                 <div className="dp-glass-subtle rounded-xl p-4">
                   <h3 className="font-bold text-[var(--dp-text-primary)]">
-                    2. การค้นหาทะเบียนเอกสารและวันที่ พ.ศ.
+                    {t(
+                      '2. การค้นหาทะเบียนเอกสารและวันที่ พ.ศ.',
+                      '2. Global Register Search & B.E. Dates'
+                    )}
                   </h3>
                   <p className="mt-1 text-xs leading-relaxed">
-                    กด <kbd className="rounded border px-1.5 py-0.5 text-xs">Ctrl + K</kbd>{' '}
-                    ได้จากทุกหน้าเพื่อค้นหาเลขที่เอกสาร ชื่อเอกสาร หมวดหมู่ หรือวันที่ พ.ศ. (เช่น{' '}
-                    <span className="dp-tabular font-semibold">09/12/2569</span> หรือ{' '}
+                    {t('กด ', 'Press ')}
+                    <kbd className="rounded border px-1.5 py-0.5 text-xs">Ctrl + K</kbd>{' '}
+                    {t(
+                      'ได้จากทุกหน้าเพื่อค้นหาเลขที่เอกสาร ชื่อเอกสาร หมวดหมู่ หรือวันที่ พ.ศ. (เช่น ',
+                      'from any page to search by document code, title, category, or B.E. date (e.g. '
+                    )}
+                    <span className="dp-tabular font-semibold">09/12/2569</span>
+                    {t(' หรือ ', ' or ')}
                     <span className="dp-tabular font-semibold">2569</span>)
                   </p>
                 </div>
 
                 <div className="dp-glass-subtle rounded-xl p-4">
                   <h3 className="font-bold text-[var(--dp-text-primary)]">
-                    3. การรับทราบเอกสารและสำเนาควบคุม
+                    {t(
+                      '3. การรับทราบเอกสารและสำเนาควบคุม',
+                      '3. Read Acknowledgment & Controlled Copies'
+                    )}
                   </h3>
                   <p className="mt-1 text-xs leading-relaxed">
-                    เมื่อเปิดดูเอกสาร ระบบจะบันทึกประวัติการอ่านอัตโนมัติ และสามารถกดปุ่ม
-                    &ldquo;รับทราบเอกสาร&rdquo; เพื่อยืนยันการรับทราบได้ ส่วนแผนกที่มีสำเนาจะแสดงรวมบนทะเบียนเอกสาร
+                    {t(
+                      'เมื่อเปิดดูเอกสาร ระบบจะบันทึกประวัติการอ่านอัตโนมัติ และสามารถกดปุ่ม "รับทราบเอกสาร" เพื่อยืนยันการรับทราบได้ ส่วนแผนกที่มีสำเนาจะแสดงรวมบนทะเบียนเอกสาร',
+                      'Opening a document automatically logs a view event, and staff can click "Acknowledge" to confirm reading. Departments holding controlled copies appear directly in the Master List.'
+                    )}
                   </p>
                 </div>
 
                 <div className="dp-glass-subtle rounded-xl p-4">
                   <h3 className="font-bold text-[var(--dp-text-primary)]">
-                    4. ความปลอดภัยของไฟล์ความลับ
+                    {t(
+                      '4. ความปลอดภัยของไฟล์ความลับ',
+                      '4. Encrypted File Vault & Watermarking'
+                    )}
                   </h3>
                   <p className="mt-1 text-xs leading-relaxed">
-                    ไฟล์ทั้งหมดถูกเข้ารหัส AES-256-GCM บนเซิร์ฟเวอร์ ผู้ใช้ที่ไม่มีสิทธิ์ดาวน์โหลดจะดูเอกสารผ่านตัวแสดงผลภายในระบบพร้อมลายน้ำระบุตัวตน
+                    {t(
+                      'ไฟล์ทั้งหมดถูกเข้ารหัส AES-256-GCM บนเซิร์ฟเวอร์ ผู้ใช้ที่ไม่มีสิทธิ์ดาวน์โหลดจะดูเอกสารผ่านตัวแสดงผลภายในระบบพร้อมลายน้ำระบุตัวตน',
+                      'All uploaded files are encrypted at rest with AES-256-GCM. Users without download permission view documents via the built-in viewer with dynamic user watermarks.'
+                    )}
                   </p>
                 </div>
               </div>
@@ -872,7 +959,7 @@ export function AppShell({ user, children }: AppShellProps) {
                   onClick={() => setManualOpen(false)}
                   className="dp-btn-primary rounded-xl px-4 py-2 text-xs font-semibold"
                 >
-                  เข้าใจแล้ว
+                  {t('เข้าใจแล้ว', 'Got it')}
                 </button>
               </div>
             </div>

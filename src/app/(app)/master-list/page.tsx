@@ -15,10 +15,12 @@ import {
 } from 'lucide-react';
 import { useCurrentUser } from '@/components/AppShell';
 import { BuddhistDateFilterInput } from '@/components/BuddhistDateInput';
+import { useLanguage } from '@/components/LanguageProvider';
 import { useToast } from '@/components/ToastProvider';
 import { PaginationBar } from '@/components/WorkflowUiShared';
 import { formatBuddhistDate, parseBuddhistDateToIso } from '@/lib/dates';
 import { DOC_CATEGORIES, DOC_TYPES, DOC_TYPE_LABELS } from '@/lib/domain';
+import { getDocTypeLabel } from '@/lib/i18n';
 
 interface MasterListItem {
   id: string;
@@ -57,6 +59,7 @@ type SortKey =
 function MasterListContent() {
   const searchParams = useSearchParams();
   const { hasPerm } = useCurrentUser();
+  const { locale, t } = useLanguage();
   const { showToast } = useToast();
 
   const [q, setQ] = useState(() => searchParams.get('q') ?? '');
@@ -133,7 +136,10 @@ function MasterListContent() {
         return;
       }
       if (!res.ok || !payload) {
-        setErrorMsg(payload?.error ?? 'ไม่สามารถโหลดทะเบียนเอกสารได้ในขณะนี้');
+        setErrorMsg(
+          payload?.error ??
+            t('ไม่สามารถโหลดทะเบียนเอกสารได้ในขณะนี้', 'Unable to load the master list right now')
+        );
         setData(null);
       } else {
         setData(payload as MasterListResponse);
@@ -142,14 +148,19 @@ function MasterListContent() {
       if (controller.signal.aborted || (err as { name?: string })?.name === 'AbortError') {
         return;
       }
-      setErrorMsg('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อโหลดทะเบียนเอกสารได้');
+      setErrorMsg(
+        t(
+          'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อโหลดทะเบียนเอกสารได้',
+          'Unable to connect to the server to load the master list'
+        )
+      );
       setData(null);
     } finally {
       if (!controller.signal.aborted) {
         setLoading(false);
       }
     }
-  }, [page, pageSize, sortBy, sortDir, q, docType, category, trimmedFromDate, trimmedToDate]);
+  }, [page, pageSize, sortBy, sortDir, q, docType, category, trimmedFromDate, trimmedToDate, t]);
 
   useEffect(() => {
     if (!isFromDateValid || !isToDateValid) {
@@ -189,8 +200,11 @@ function MasterListContent() {
     if (exportingPdf) return;
     if (!isFromDateValid || !isToDateValid) {
       showToast({
-        title: 'รูปแบบวันที่ไม่ถูกต้อง',
-        description: 'กรุณาระบุช่วงวันที่ พ.ศ. ให้ครบถ้วน (ตัวอย่าง 09/12/2569)',
+        title: t('รูปแบบวันที่ไม่ถูกต้อง', 'Invalid date format'),
+        description: t(
+          'กรุณาระบุช่วงวันที่ พ.ศ. ให้ครบถ้วน (ตัวอย่าง 09/12/2569)',
+          'Please enter a valid Buddhist calendar date range (e.g. 09/12/2569)'
+        ),
         variant: 'warning',
       });
       return;
@@ -215,8 +229,10 @@ function MasterListContent() {
       if (!res.ok) {
         const errData = await res.json().catch(() => null);
         showToast({
-          title: 'ส่งออก PDF ไม่สำเร็จ',
-          description: errData?.error ?? 'กรุณาตรวจสอบตัวกรองหรือลองใหม่อีกครั้ง',
+          title: t('ส่งออก PDF ไม่สำเร็จ', 'PDF export failed'),
+          description:
+            errData?.error ??
+            t('กรุณาตรวจสอบตัวกรองหรือลองใหม่อีกครั้ง', 'Please check your filters and try again'),
           variant: 'error',
         });
         return;
@@ -233,14 +249,14 @@ function MasterListContent() {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
 
       showToast({
-        title: 'ส่งออกรายงาน PDF สำเร็จ',
-        description: 'ไฟล์ทะเบียนเอกสารควบคุมถูกดาวน์โหลดแล้ว',
+        title: t('ส่งออกรายงาน PDF สำเร็จ', 'PDF report exported'),
+        description: t('ไฟล์ทะเบียนเอกสารควบคุมถูกดาวน์โหลดแล้ว', 'Master list PDF has been downloaded'),
         variant: 'success',
       });
     } catch {
       showToast({
-        title: 'ส่งออก PDF ไม่สำเร็จ',
-        description: 'เกิดข้อผิดพลาดในการเชื่อมต่อเซิร์ฟเวอร์',
+        title: t('ส่งออก PDF ไม่สำเร็จ', 'PDF export failed'),
+        description: t('เกิดข้อผิดพลาดในการเชื่อมต่อเซิร์ฟเวอร์', 'Server connection error'),
         variant: 'error',
       });
     } finally {
@@ -280,22 +296,22 @@ function MasterListContent() {
     <div className="space-y-5">
       {/* Header */}
       <section className="dp-glass flex flex-col justify-between gap-4 rounded-2xl p-5 sm:flex-row sm:items-center sm:p-6">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="text-xs font-semibold text-[var(--dp-accent-strong)]">
-              Master List · เอกสารสถานะใช้งาน (ACTIVE)
-            </p>
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl font-bold text-[var(--dp-text-primary)] sm:text-2xl">
+              {t('ทะเบียนเอกสารควบคุม', 'Document Master List')}
+            </h1>
             {data && (
-              <span className="dp-tabular rounded-full border border-[#0D9488]/30 bg-[#0D9488]/10 px-2.5 py-0.5 text-xs font-semibold text-[var(--dp-accent-strong)]">
-                ทั้งหมด {data.total} รายการ
+              <span className="dp-tabular rounded-full border border-[var(--dp-accent)]/30 bg-[var(--dp-accent-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--dp-accent-strong)]">
+                {t(`ทั้งหมด ${data.total} รายการ`, `${data.total} items`)}
               </span>
             )}
           </div>
-          <h1 className="mt-1.5 text-xl font-bold text-[var(--dp-text-primary)] sm:text-2xl">
-            ทะเบียนเอกสารควบคุม
-          </h1>
           <p className="mt-1 text-xs leading-relaxed text-[var(--dp-text-muted)]">
-            แสดงเฉพาะเอกสารที่ประกาศใช้งานปัจจุบัน พร้อมข้อมูลวันที่ พ.ศ. และแผนกที่ถือสำเนาควบคุม
+            {t(
+              'แสดงเฉพาะเอกสารที่ประกาศใช้งานปัจจุบัน พร้อมข้อมูลวันที่ พ.ศ. และแผนกที่ถือสำเนาควบคุม',
+              'Showing currently active controlled documents with Buddhist calendar dates and copy holder departments.'
+            )}
           </p>
         </div>
 
@@ -308,7 +324,11 @@ function MasterListContent() {
               className="dp-btn-secondary inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold"
             >
               <Download className="h-4 w-4 text-[var(--dp-accent)]" aria-hidden="true" />
-              <span>{exportingPdf ? 'กำลังสร้าง PDF...' : 'ส่งออก PDF'}</span>
+              <span>
+                {exportingPdf
+                  ? t('กำลังสร้าง PDF...', 'Generating PDF...')
+                  : t('ส่งออก PDF', 'Export PDF')}
+              </span>
             </button>
           )}
           {canCreate && (
@@ -317,7 +337,7 @@ function MasterListContent() {
               className="dp-btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-semibold"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>สร้างเอกสารใหม่</span>
+              <span>{t('สร้างเอกสารใหม่', 'New Document')}</span>
             </Link>
           )}
         </div>
@@ -338,8 +358,11 @@ function MasterListContent() {
                 setQ(e.target.value);
                 setPage(1);
               }}
-              aria-label="ค้นหาทะเบียนเอกสาร"
-              placeholder="ค้นหาเลขที่, ชื่อ, ผู้จัดทำ, หรือวันที่ พ.ศ. (09/12/2569)..."
+              aria-label={t('ค้นหาทะเบียนเอกสาร', 'Search master list')}
+              placeholder={t(
+                'ค้นหาเลขที่, ชื่อ, ผู้จัดทำ, หรือวันที่ พ.ศ. (09/12/2569)...',
+                'Search doc no., title, author, or date (09/12/2569)...'
+              )}
               className="dp-input w-full rounded-xl py-2.5 pl-10 pr-3.5 text-base sm:text-sm"
             />
           </div>
@@ -351,13 +374,13 @@ function MasterListContent() {
                 setDocType(e.target.value);
                 setPage(1);
               }}
-              aria-label="กรองตามประเภทเอกสารหลัก"
+              aria-label={t('กรองตามประเภทเอกสารหลัก', 'Filter by document type')}
               className="dp-input w-full rounded-xl px-3 py-2.5 text-base sm:text-sm"
             >
-              <option value="">ทุกประเภทเอกสาร</option>
+              <option value="">{t('ทุกประเภทเอกสาร', 'All document types')}</option>
               {DOC_TYPES.map((typeCode) => (
                 <option key={typeCode} value={typeCode}>
-                  {DOC_TYPE_LABELS[typeCode].th}
+                  {getDocTypeLabel(typeCode, locale, DOC_TYPE_LABELS[typeCode].th)}
                 </option>
               ))}
             </select>
@@ -370,10 +393,10 @@ function MasterListContent() {
                 setCategory(e.target.value);
                 setPage(1);
               }}
-              aria-label="กรองตามหมวดหมู่"
+              aria-label={t('กรองตามหมวดหมู่', 'Filter by category')}
               className="dp-input w-full rounded-xl px-3 py-2.5 text-base sm:text-sm"
             >
-              <option value="">ทุกหมวดหมู่</option>
+              <option value="">{t('ทุกหมวดหมู่', 'All categories')}</option>
               {DOC_CATEGORIES.map((cat) => (
                 <option key={cat} value={cat}>
                   {cat}
@@ -389,14 +412,17 @@ function MasterListContent() {
                 setFromDate(next);
                 setPage(1);
               }}
-              ariaLabel="วันประกาศใช้ตั้งแต่ (พ.ศ.)"
+              ariaLabel={t('วันประกาศใช้ตั้งแต่ (พ.ศ.)', 'Effective date from (B.E.)')}
               invalid={!isFromDateValid}
-              placeholder="ตั้งแต่ (DD/MM/BBBB)"
+              placeholder={t('ตั้งแต่ (DD/MM/BBBB)', 'From (DD/MM/BBBB)')}
               align="left"
             />
             {!isFromDateValid && (
-              <p className="mt-1 px-1 text-xs font-medium text-[#C32B83] dark:text-[#F7B7D4]">
-                รูปแบบวันที่ไม่ถูกต้อง (ตัวอย่าง 09/12/2569)
+              <p className="mt-1 px-1 text-xs font-medium text-[var(--dp-danger)]">
+                {t(
+                  'รูปแบบวันที่ไม่ถูกต้อง (ตัวอย่าง 09/12/2569)',
+                  'Invalid date format (e.g. 09/12/2569)'
+                )}
               </p>
             )}
           </div>
@@ -409,9 +435,9 @@ function MasterListContent() {
                   setToDate(next);
                   setPage(1);
                 }}
-                ariaLabel="วันประกาศใช้ถึง (พ.ศ.)"
+                ariaLabel={t('วันประกาศใช้ถึง (พ.ศ.)', 'Effective date to (B.E.)')}
                 invalid={!isToDateValid}
-                placeholder="ถึง (DD/MM/BBBB)"
+                placeholder={t('ถึง (DD/MM/BBBB)', 'To (DD/MM/BBBB)')}
                 align="right"
                 className="flex-1"
               />
@@ -419,17 +445,20 @@ function MasterListContent() {
                 <button
                   type="button"
                   onClick={handleClearFilters}
-                  aria-label="ล้างตัวกรองทั้งหมด"
-                  title="ล้างตัวกรอง"
-                  className="dp-btn-secondary shrink-0 rounded-xl p-2.5 text-[#C32B83] hover:border-[#C32B83]/50"
+                  aria-label={t('ล้างตัวกรองทั้งหมด', 'Clear all filters')}
+                  title={t('ล้างตัวกรอง', 'Clear filters')}
+                  className="dp-btn-secondary shrink-0 rounded-xl p-2.5 text-[var(--dp-danger)] hover:border-[var(--dp-danger-border)]"
                 >
                   <FilterX className="h-4 w-4" aria-hidden="true" />
                 </button>
               )}
             </div>
             {!isToDateValid && (
-              <p className="mt-1 px-1 text-xs font-medium text-[#C32B83] dark:text-[#F7B7D4]">
-                รูปแบบวันที่ไม่ถูกต้อง (ตัวอย่าง 09/12/2569)
+              <p className="mt-1 px-1 text-xs font-medium text-[var(--dp-danger)]">
+                {t(
+                  'รูปแบบวันที่ไม่ถูกต้อง (ตัวอย่าง 09/12/2569)',
+                  'Invalid date format (e.g. 09/12/2569)'
+                )}
               </p>
             )}
           </div>
@@ -446,13 +475,13 @@ function MasterListContent() {
           </div>
         ) : errorMsg ? (
           <div className="p-8 text-center">
-            <p className="text-sm font-semibold text-[#C32B83] dark:text-[#F7B7D4]">{errorMsg}</p>
+            <p className="text-sm font-semibold text-[var(--dp-danger)]">{errorMsg}</p>
             <button
               type="button"
               onClick={() => void fetchMasterList()}
               className="dp-btn-primary mt-4 rounded-xl px-4 py-2 text-xs font-semibold"
             >
-              ลองใหม่อีกครั้ง
+              {t('ลองใหม่อีกครั้ง', 'Try Again')}
             </button>
           </div>
         ) : !data || data.items.length === 0 ? (
@@ -462,12 +491,18 @@ function MasterListContent() {
               aria-hidden="true"
             />
             <h2 className="mt-3 text-sm font-bold text-[var(--dp-text-primary)]">
-              ไม่พบเอกสารในทะเบียนเอกสารควบคุม
+              {t('ไม่พบเอกสารในทะเบียนเอกสารควบคุม', 'No controlled documents found')}
             </h2>
             <p className="mt-1 text-xs text-[var(--dp-text-muted)]">
               {hasActiveFilters
-                ? 'ลองปรับคำค้นหาหรือล้างตัวกรองเพื่อดูรายการทั้งหมด'
-                : 'ยังไม่มีเอกสารที่ประกาศใช้งาน (ACTIVE) ในขณะนี้'}
+                ? t(
+                    'ลองปรับคำค้นหาหรือล้างตัวกรองเพื่อดูรายการทั้งหมด',
+                    'Try adjusting your search or clearing filters to view all items'
+                  )
+                : t(
+                    'ยังไม่มีเอกสารที่ประกาศใช้งาน (ACTIVE) ในขณะนี้',
+                    'No active published documents right now'
+                  )}
             </p>
           </div>
         ) : (
@@ -476,20 +511,22 @@ function MasterListContent() {
               <table className="w-full min-w-[920px] border-collapse text-left text-xs sm:text-[13px]">
                 <thead>
                   <tr className="border-b border-[var(--dp-glass-border)] text-xs text-[var(--dp-text-secondary)]">
-                    <th className="px-4 py-3.5">{renderSortButton('เลขที่เอกสาร', 'docNumber')}</th>
-                    <th className="px-4 py-3.5">{renderSortButton('ชื่อเอกสาร', 'title')}</th>
+                    <th className="px-4 py-3.5">{renderSortButton(t('เลขที่เอกสาร', 'Doc No.'), 'docNumber')}</th>
+                    <th className="px-4 py-3.5">{renderSortButton(t('ชื่อเอกสาร', 'Document Title'), 'title')}</th>
                     <th className="px-4 py-3.5">
-                      {renderSortButton('ครั้งที่แก้ไข (Rev)', 'revisionNo')}
+                      {renderSortButton(t('ครั้งที่แก้ไข (Rev)', 'Revision'), 'revisionNo')}
                     </th>
                     <th className="px-4 py-3.5">
-                      {renderSortButton('วันประกาศใช้', 'effectiveDate')}
+                      {renderSortButton(t('วันประกาศใช้', 'Effective Date'), 'effectiveDate')}
                     </th>
                     <th className="px-4 py-3.5">
-                      {renderSortButton('ประเภทเอกสารหลัก', 'docType')}
+                      {renderSortButton(t('ประเภทเอกสารหลัก', 'Document Type'), 'docType')}
                     </th>
-                    <th className="px-4 py-3.5">{renderSortButton('ประเภทย่อย', 'docSubtype')}</th>
-                    <th className="px-4 py-3.5">{renderSortButton('หมวดหมู่', 'category')}</th>
-                    <th className="px-4 py-3.5 font-bold">แผนกที่มีสำเนาเอกสาร</th>
+                    <th className="px-4 py-3.5">{renderSortButton(t('ประเภทย่อย', 'Subtype'), 'docSubtype')}</th>
+                    <th className="px-4 py-3.5">{renderSortButton(t('หมวดหมู่', 'Category'), 'category')}</th>
+                    <th className="px-4 py-3.5 font-bold">
+                      {t('แผนกที่มีสำเนาเอกสาร', 'Copy Departments')}
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--dp-glass-border)]">
@@ -515,7 +552,7 @@ function MasterListContent() {
                           </Link>
                         </td>
                         <td className="px-4 py-3.5">
-                          <span className="dp-tabular rounded-lg bg-slate-200/75 px-2 py-0.5 text-xs font-semibold text-[var(--dp-text-primary)] dark:bg-white/10">
+                          <span className="dp-tabular rounded-lg bg-[var(--dp-glass-border)] px-2 py-0.5 text-xs font-semibold text-[var(--dp-text-primary)]">
                             Rev {item.revisionNo}
                           </span>
                         </td>
@@ -523,7 +560,7 @@ function MasterListContent() {
                           {effectiveTh}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3.5 text-[var(--dp-text-secondary)]">
-                          {item.docTypeLabelTh ?? item.docType}
+                          {getDocTypeLabel(item.docType, locale, item.docTypeLabelTh ?? item.docType)}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3.5 text-[var(--dp-text-muted)]">
                           {item.docSubtype || '—'}
@@ -537,7 +574,7 @@ function MasterListContent() {
                               {item.copyDepartments.map((dept) => (
                                 <span
                                   key={dept}
-                                  className="rounded-full border border-[#0D9488]/35 bg-[#0D9488]/10 px-2.5 py-0.5 text-xs font-semibold text-[var(--dp-accent-strong)]"
+                                  className="rounded-full border border-[var(--dp-accent)]/35 bg-[var(--dp-accent-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--dp-accent-strong)]"
                                 >
                                   {dept}
                                 </span>

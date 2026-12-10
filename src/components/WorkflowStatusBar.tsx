@@ -2,7 +2,9 @@
 
 import React from 'react';
 import { Check, ChevronRight } from 'lucide-react';
+import { useLanguage } from '@/components/LanguageProvider';
 import { STATUS_LABELS_TH, type WorkflowStatus } from '@/lib/domain';
+import { getStatusLabel } from '@/lib/i18n';
 
 export const MAIN_WORKFLOW_STEPS: readonly WorkflowStatus[] = [
   'DRAFT',
@@ -79,11 +81,12 @@ function getStepState(step: WorkflowStatus, currentStatus: WorkflowStatus | stri
 function StepBadge({
   step,
   state,
+  label,
 }: {
   step: WorkflowStatus;
   state: StepState;
+  label: string;
 }) {
-  const label = STATUS_LABELS_TH[step];
   if (state === 'current') {
     const activeStyle = CURRENT_STYLE_MAP[step];
     return (
@@ -124,11 +127,12 @@ function StepBadge({
 }
 
 export function WorkflowStatusBar({ status, className = '' }: WorkflowStatusBarProps) {
+  const { locale, t } = useLanguage();
   const isKnown = status in STATUS_LABELS_TH;
 
   return (
     <nav
-      aria-label="สถานะเอกสารทั้งหมด"
+      aria-label={t('สถานะเอกสารทั้งหมด', 'All document workflow statuses')}
       className={`dp-glass-subtle flex flex-wrap items-center gap-1.5 rounded-2xl px-3.5 py-3 ${className}`}
     >
       {MAIN_WORKFLOW_STEPS.map((step, idx) => {
@@ -136,7 +140,7 @@ export function WorkflowStatusBar({ status, className = '' }: WorkflowStatusBarP
         const arrowHighlight = state === 'completed';
         return (
           <React.Fragment key={step}>
-            <StepBadge step={step} state={state} />
+            <StepBadge step={step} state={state} label={getStatusLabel(step, locale)} />
             {idx < MAIN_WORKFLOW_STEPS.length - 1 && (
               <ChevronRight
                 className={`h-3.5 w-3.5 shrink-0 ${
@@ -157,7 +161,12 @@ export function WorkflowStatusBar({ status, className = '' }: WorkflowStatusBarP
       />
 
       {BRANCH_WORKFLOW_STATUSES.map((step) => (
-        <StepBadge key={step} step={step} state={getStepState(step, status)} />
+        <StepBadge
+          key={step}
+          step={step}
+          state={getStepState(step, status)}
+          label={getStatusLabel(step, locale)}
+        />
       ))}
 
       {!isKnown && (

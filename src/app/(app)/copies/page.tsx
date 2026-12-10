@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { AlertTriangle, Copy, Plus, Search } from 'lucide-react';
 import { useCurrentUser } from '@/components/AppShell';
 import { BuddhistDateInput } from '@/components/BuddhistDateInput';
+import { useLanguage } from '@/components/LanguageProvider';
 import { useToast } from '@/components/ToastProvider';
 import {
   AccessDeniedCard,
@@ -61,6 +62,7 @@ interface ActiveDocumentOption {
 function CopiesContent() {
   const searchParams = useSearchParams();
   const { hasPerm } = useCurrentUser();
+  const { t } = useLanguage();
   const { showToast } = useToast();
   const canManage = hasPerm('copies:manage');
 
@@ -114,7 +116,9 @@ function CopiesContent() {
       const copiesData = await copiesRes.json().catch(() => null);
 
       if (!copiesRes.ok || !copiesData) {
-        setErrorMsg(copiesData?.error ?? 'ไม่สามารถโหลดข้อมูลสำเนาควบคุมได้');
+        setErrorMsg(
+          copiesData?.error ?? t('ไม่สามารถโหลดข้อมูลสำเนาควบคุมได้', 'Unable to load controlled copies')
+        );
         setItems([]);
       } else {
         setItems(Array.isArray(copiesData.items) ? copiesData.items : []);
@@ -125,11 +129,13 @@ function CopiesContent() {
         );
       }
     } catch {
-      setErrorMsg('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อโหลดข้อมูลสำเนาได้');
+      setErrorMsg(
+        t('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อโหลดข้อมูลสำเนาได้', 'Unable to connect to the server to load copies')
+      );
     } finally {
       setLoading(false);
     }
-  }, [canManage, page, q, activeFilter]);
+  }, [canManage, page, q, activeFilter, t]);
 
   const loadActiveDocs = useCallback(async () => {
     if (!canManage) return;
@@ -209,7 +215,12 @@ function CopiesContent() {
     setDepartmentOrLocation(prevCopy.departmentOrLocation);
     setRecipientName(prevCopy.recipientName);
     setCopiedAt(todayBangkokIso());
-    setNotes(`แจกทดแทนฉบับ Rev ${reminder.previousRevisionNo}`);
+    setNotes(
+      t(
+        `แจกทดแทนฉบับ Rev ${reminder.previousRevisionNo}`,
+        `Replacement for Rev ${reminder.previousRevisionNo}`
+      )
+    );
     setFormError(null);
     formRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
   };
@@ -236,12 +247,12 @@ function CopiesContent() {
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) {
-        setFormError(data?.error ?? 'ไม่สามารถบันทึกการทำสำเนาได้');
+        setFormError(data?.error ?? t('ไม่สามารถบันทึกการทำสำเนาได้', 'Failed to record copy'));
         return;
       }
 
       showToast({
-        title: 'บันทึกการทำสำเนาควบคุมสำเร็จ',
+        title: t('บันทึกการทำสำเนาควบคุมสำเร็จ', 'Controlled copy recorded'),
         description: `${copyNumber} · ${departmentOrLocation}`,
         variant: 'success',
       });
@@ -252,7 +263,9 @@ function CopiesContent() {
       setNotes('');
       await loadCopies();
     } catch {
-      setFormError('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อบันทึกการทำสำเนาได้');
+      setFormError(
+        t('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อบันทึกการทำสำเนาได้', 'Unable to connect to the server')
+      );
     } finally {
       setSubmitting(false);
     }
@@ -268,21 +281,23 @@ function CopiesContent() {
       const data = await res.json().catch(() => null);
       if (!res.ok) {
         showToast({
-          title: 'อัปเดตสถานะสำเนาไม่สำเร็จ',
-          description: data?.error ?? 'กรุณาลองใหม่อีกครั้ง',
+          title: t('อัปเดตสถานะสำเนาไม่สำเร็จ', 'Failed to update copy status'),
+          description: data?.error ?? t('กรุณาลองใหม่อีกครั้ง', 'Please try again'),
           variant: 'error',
         });
         return;
       }
       showToast({
-        title: !copy.isActive ? 'เปิดใช้งานสำเนาควบคุมแล้ว' : 'บันทึกเรียกคืน/ยกเลิกสำเนาแล้ว',
+        title: !copy.isActive
+          ? t('เปิดใช้งานสำเนาควบคุมแล้ว', 'Controlled copy reactivated')
+          : t('บันทึกเรียกคืน/ยกเลิกสำเนาแล้ว', 'Copy marked as recalled / inactive'),
         variant: 'success',
       });
       await loadCopies();
     } catch {
       showToast({
-        title: 'เชื่อมต่อไม่สำเร็จ',
-        description: 'ไม่สามารถอัปเดตสถานะสำเนาได้',
+        title: t('เชื่อมต่อไม่สำเร็จ', 'Connection failed'),
+        description: t('ไม่สามารถอัปเดตสถานะสำเนาได้', 'Unable to update copy status'),
         variant: 'error',
       });
     }
@@ -291,32 +306,41 @@ function CopiesContent() {
   return (
     <div className="space-y-5">
       <section className="dp-glass rounded-2xl p-5 sm:p-6">
-        <p className="text-xs font-semibold text-[#0B8E8E] dark:text-[#28C8C8]">
-          Controlled Copies Registry · Master List Linked
-        </p>
-        <h1 className="mt-1 flex items-center gap-2 text-xl font-bold text-[#142B46] sm:text-2xl dark:text-white">
-          <Copy className="h-6 w-6 text-[#12A6A0]" />
-          <span>บันทึกการทำสำเนาเอกสารควบคุม</span>
+        <h1 className="flex items-center gap-2 text-xl font-bold text-[var(--dp-text-primary)] sm:text-2xl">
+          <Copy className="h-6 w-6 shrink-0 text-[var(--dp-accent)]" aria-hidden="true" />
+          <span>{t('บันทึกการทำสำเนาเอกสารควบคุม', 'Controlled Copies Registry')}</span>
         </h1>
-        <p className="mt-1 text-xs text-[#5C738D] dark:text-[#9DB2C7]">
-          บันทึกการแจกจ่ายสำเนาควบคุมให้แต่ละแผนก โดยรายชื่อแผนกที่ถือสำเนาจะอัปเดตบนทะเบียนเอกสาร (Master List) ทันที
+        <p className="mt-1 text-xs text-[var(--dp-text-muted)]">
+          {t(
+            'บันทึกการแจกจ่ายสำเนาควบคุมให้แต่ละแผนก โดยรายชื่อแผนกที่ถือสำเนาจะอัปเดตบนทะเบียนเอกสาร (Master List) ทันที',
+            'Track controlled copy distribution by department. Active copy holder departments sync automatically to the Master List.'
+          )}
         </p>
       </section>
 
       {/* Prior-revision Recall Banner */}
       {pendingReminders.length > 0 && (
         <section
-          aria-label="แจ้งเตือนเรียกคืนและแจกสำเนาฉบับใหม่ทดแทน"
-          className="dp-glass rounded-2xl border border-[#C32B83]/40 bg-[#F7B7D4]/15 p-5"
+          aria-label={t(
+            'แจ้งเตือนเรียกคืนและแจกสำเนาฉบับใหม่ทดแทน',
+            'Recall and replacement copy alerts'
+          )}
+          className="dp-glass rounded-2xl border border-[var(--dp-danger-border)] bg-[var(--dp-danger-bg)] p-5"
         >
           <div className="flex items-start gap-3">
-            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#C32B83]" />
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[var(--dp-danger)]" aria-hidden="true" />
             <div className="min-w-0 flex-1">
-              <h2 className="text-sm font-bold text-[#142B46] dark:text-white">
-                แผนกที่เคยถือสำเนาฉบับก่อนหน้า — รอเก็บคืนและแจกฉบับใหม่ทดแทน
+              <h2 className="text-sm font-bold text-[var(--dp-text-primary)]">
+                {t(
+                  'แผนกที่เคยถือสำเนาฉบับก่อนหน้า — รอเก็บคืนและแจกฉบับใหม่ทดแทน',
+                  'Prior-revision Copy Holders — Pending Recall & Replacement'
+                )}
               </h2>
-              <p className="mt-0.5 text-xs text-[#39516E] dark:text-[#E8EDF2]">
-                พบเอกสารฉบับแก้ไขใหม่ที่ประกาศใช้แล้วแต่ยังมีแผนกเดิมที่ยังไม่ได้รับแจกสำเนาฉบับล่าสุด
+              <p className="mt-0.5 text-xs text-[var(--dp-text-secondary)]">
+                {t(
+                  'พบเอกสารฉบับแก้ไขใหม่ที่ประกาศใช้แล้วแต่ยังมีแผนกเดิมที่ยังไม่ได้รับแจกสำเนาฉบับล่าสุด',
+                  'New revisions are active while some departments still need replacement copies issued.'
+                )}
               </p>
 
               <div className="mt-3 space-y-3">
@@ -326,12 +350,13 @@ function CopiesContent() {
                     className="dp-glass-subtle rounded-2xl p-3.5 text-xs"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="dp-tabular font-bold text-[#0B8E8E] dark:text-[#28C8C8]">
-                        {rem.docNumber} Rev {rem.revisionNo} (แทน Rev {rem.previousRevisionNo}) —{' '}
+                      <span className="dp-tabular font-bold text-[var(--dp-accent-strong)]">
+                        {rem.docNumber} Rev {rem.revisionNo} (
+                        {t(`แทน Rev ${rem.previousRevisionNo}`, `replaces Rev ${rem.previousRevisionNo}`)}) —{' '}
                         {rem.title}
                       </span>
-                      <span className="font-semibold text-[#C32B83] dark:text-[#F7B7D4]">
-                        รอแจกทดแทน: {rem.pendingRecallDepartments.join(', ')}
+                      <span className="font-semibold text-[var(--dp-danger)]">
+                        {t('รอแจกทดแทน:', 'Pending replacement:')} {rem.pendingRecallDepartments.join(', ')}
                       </span>
                     </div>
 
@@ -341,12 +366,12 @@ function CopiesContent() {
                           key={prev.id}
                           type="button"
                           onClick={() => handlePrefillReplacement(rem, prev)}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-[#12A6A0]/40 bg-[#12A6A0]/12 px-3 py-1.5 text-xs font-semibold text-[#0B8E8E] transition hover:bg-[#12A6A0]/20 dark:text-[#28C8C8]"
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--dp-accent)]/40 bg-[var(--dp-accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--dp-accent-strong)] transition hover:opacity-90"
                         >
-                          <Plus className="h-3.5 w-3.5" />
+                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>
-                            แจกฉบับใหม่ทดแทน ({prev.copyNumber} · {prev.departmentOrLocation} ·{' '}
-                            {prev.recipientName})
+                            {t('แจกฉบับใหม่ทดแทน', 'Issue Replacement')} ({prev.copyNumber} ·{' '}
+                            {prev.departmentOrLocation} · {prev.recipientName})
                           </span>
                         </button>
                       ))}
@@ -361,13 +386,16 @@ function CopiesContent() {
 
       {/* Issue Copy Form */}
       <section className="dp-glass rounded-2xl p-5 sm:p-6">
-        <h2 className="mb-4 text-sm font-bold text-[#142B46] dark:text-white">
-          บันทึกการแจกจ่ายสำเนาฉบับใหม่ (เฉพาะเอกสาร ACTIVE)
+        <h2 className="mb-4 text-sm font-bold text-[var(--dp-text-primary)]">
+          {t(
+            'บันทึกการแจกจ่ายสำเนาฉบับใหม่ (เฉพาะเอกสาร ACTIVE)',
+            'Issue New Controlled Copy (ACTIVE Documents Only)'
+          )}
         </h2>
 
         <form ref={formRef} onSubmit={handleCreateCopy} className="space-y-4">
           {formError && (
-            <div className="rounded-2xl border border-[#C32B83]/40 bg-[#F7B7D4]/20 px-3.5 py-2.5 text-xs font-semibold text-[#C32B83] dark:text-[#F7B7D4]">
+            <div className="rounded-2xl border border-[var(--dp-danger-border)] bg-[var(--dp-danger-bg)] px-3.5 py-2.5 text-xs font-semibold text-[var(--dp-danger)]">
               {formError}
             </div>
           )}
@@ -376,18 +404,25 @@ function CopiesContent() {
             <div className="lg:col-span-2">
               <label
                 htmlFor="copy-revision"
-                className="mb-1.5 block text-xs font-semibold text-[#142B46] dark:text-[#E8EDF2]"
+                className="mb-1.5 block text-xs font-semibold text-[var(--dp-text-primary)]"
               >
-                เอกสารควบคุม (ACTIVE) <span className="text-[#C32B83]">*</span>
+                {t('เอกสารควบคุม (ACTIVE)', 'Controlled Document (ACTIVE)')}{' '}
+                <span className="text-[var(--dp-danger)]">*</span>
               </label>
               <div className="mb-2 relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#5C738D]" />
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--dp-text-muted)]"
+                  aria-hidden="true"
+                />
                 <input
                   type="text"
                   value={docSearch}
                   onChange={(e) => setDocSearch(e.target.value)}
-                  aria-label="ค้นหาเอกสารสำหรับทำสำเนา"
-                  placeholder="ค้นหาเลขที่เอกสารหรือชื่อเพื่อเลือกเอกสาร ACTIVE..."
+                  aria-label={t('ค้นหาเอกสารสำหรับทำสำเนา', 'Search document for copying')}
+                  placeholder={t(
+                    'ค้นหาเลขที่เอกสารหรือชื่อเพื่อเลือกเอกสาร ACTIVE...',
+                    'Search doc no. or title to filter ACTIVE documents...'
+                  )}
                   className="dp-input w-full rounded-2xl py-2 pl-9 pr-3 text-xs sm:text-sm"
                 />
               </div>
@@ -397,7 +432,7 @@ function CopiesContent() {
                 onChange={(e) => setRevisionId(e.target.value)}
                 className="dp-input w-full rounded-2xl px-3.5 py-2.5 text-sm"
               >
-                <option value="">-- เลือกเอกสารควบคุม --</option>
+                <option value="">{t('-- เลือกเอกสารควบคุม --', '-- Select Controlled Document --')}</option>
                 {activeDocs.map((doc) => (
                   <option key={doc.id} value={doc.id}>
                     {doc.docNumber} (Rev {doc.revisionNo}) — {doc.title}
@@ -409,16 +444,16 @@ function CopiesContent() {
             <div>
               <label
                 htmlFor="copy-number"
-                className="mb-1.5 block text-xs font-semibold text-[#142B46] dark:text-[#E8EDF2]"
+                className="mb-1.5 block text-xs font-semibold text-[var(--dp-text-primary)]"
               >
-                เลขที่สำเนา <span className="text-[#C32B83]">*</span>
+                {t('เลขที่สำเนา', 'Copy Number')} <span className="text-[var(--dp-danger)]">*</span>
               </label>
               <input
                 id="copy-number"
                 type="text"
                 value={copyNumber}
                 onChange={(e) => setCopyNumber(e.target.value)}
-                placeholder="เช่น CP-01"
+                placeholder={t('เช่น CP-01', 'e.g. CP-01')}
                 className="dp-input dp-tabular w-full rounded-2xl px-3.5 py-2.5 text-sm"
               />
             </div>
@@ -426,16 +461,17 @@ function CopiesContent() {
             <div>
               <label
                 htmlFor="copy-dept"
-                className="mb-1.5 block text-xs font-semibold text-[#142B46] dark:text-[#E8EDF2]"
+                className="mb-1.5 block text-xs font-semibold text-[var(--dp-text-primary)]"
               >
-                แผนกหรือที่อยู่ผู้รับสำเนา <span className="text-[#C32B83]">*</span>
+                {t('แผนกหรือที่อยู่ผู้รับสำเนา', 'Department / Location')}{' '}
+                <span className="text-[var(--dp-danger)]">*</span>
               </label>
               <input
                 id="copy-dept"
                 type="text"
                 value={departmentOrLocation}
                 onChange={(e) => setDepartmentOrLocation(e.target.value)}
-                placeholder="เช่น ห้องปฏิบัติการเคมีคลินิก"
+                placeholder={t('เช่น ห้องปฏิบัติการเคมีคลินิก', 'e.g. Clinical Chemistry Lab')}
                 className="dp-input w-full rounded-2xl px-3.5 py-2.5 text-sm"
               />
             </div>
@@ -443,16 +479,16 @@ function CopiesContent() {
             <div>
               <label
                 htmlFor="copy-recipient"
-                className="mb-1.5 block text-xs font-semibold text-[#142B46] dark:text-[#E8EDF2]"
+                className="mb-1.5 block text-xs font-semibold text-[var(--dp-text-primary)]"
               >
-                ผู้รับสำเนา <span className="text-[#C32B83]">*</span>
+                {t('ผู้รับสำเนา', 'Recipient')} <span className="text-[var(--dp-danger)]">*</span>
               </label>
               <input
                 id="copy-recipient"
                 type="text"
                 value={recipientName}
                 onChange={(e) => setRecipientName(e.target.value)}
-                placeholder="ชื่อ-นามสกุลผู้รับ"
+                placeholder={t('ชื่อ-นามสกุลผู้รับ', 'Recipient full name')}
                 className="dp-input w-full rounded-2xl px-3.5 py-2.5 text-sm"
               />
             </div>
@@ -460,9 +496,9 @@ function CopiesContent() {
             <div>
               <label
                 htmlFor="copy-count"
-                className="mb-1.5 block text-xs font-semibold text-[#142B46] dark:text-[#E8EDF2]"
+                className="mb-1.5 block text-xs font-semibold text-[var(--dp-text-primary)]"
               >
-                จำนวนชุด <span className="text-[#C32B83]">*</span>
+                {t('จำนวนชุด', 'Copies Count')} <span className="text-[var(--dp-danger)]">*</span>
               </label>
               <input
                 id="copy-count"
@@ -475,7 +511,7 @@ function CopiesContent() {
             </div>
 
             <BuddhistDateInput
-              label="วันที่ทำสำเนา"
+              label={t('วันที่ทำสำเนา', 'Copy Date')}
               valueIso={copiedAt}
               onChangeIso={setCopiedAt}
               required
@@ -484,16 +520,16 @@ function CopiesContent() {
             <div className="sm:col-span-2">
               <label
                 htmlFor="copy-notes"
-                className="mb-1.5 block text-xs font-semibold text-[#142B46] dark:text-[#E8EDF2]"
+                className="mb-1.5 block text-xs font-semibold text-[var(--dp-text-primary)]"
               >
-                หมายเหตุ
+                {t('หมายเหตุ', 'Notes')}
               </label>
               <input
                 id="copy-notes"
                 type="text"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="หมายเหตุเพิ่มเติม (ถ้ามี)"
+                placeholder={t('หมายเหตุเพิ่มเติม (ถ้ามี)', 'Optional notes')}
                 className="dp-input w-full rounded-2xl px-3.5 py-2.5 text-sm"
               />
             </div>
@@ -505,8 +541,12 @@ function CopiesContent() {
               disabled={submitting}
               className="dp-btn-primary inline-flex items-center gap-1.5 rounded-2xl px-5 py-2.5 text-xs font-semibold"
             >
-              <Plus className="h-4 w-4" />
-              <span>{submitting ? 'กำลังบันทึก...' : 'บันทึกการทำสำเนา'}</span>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>
+                {submitting
+                  ? t('กำลังบันทึก...', 'Saving...')
+                  : t('บันทึกการทำสำเนา', 'Record Controlled Copy')}
+              </span>
             </button>
           </div>
         </form>
@@ -516,7 +556,10 @@ function CopiesContent() {
       <section className="dp-glass overflow-hidden rounded-2xl">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--dp-glass-border)] p-4 sm:px-5">
           <div className="relative w-full max-w-sm">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5C738D]" />
+            <Search
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--dp-text-muted)]"
+              aria-hidden="true"
+            />
             <input
               type="text"
               value={q}
@@ -524,7 +567,11 @@ function CopiesContent() {
                 setQ(e.target.value);
                 setPage(1);
               }}
-              placeholder="ค้นหาเลขที่สำเนา, แผนก, ผู้รับ, เลขที่เอกสาร..."
+              aria-label={t('ค้นหาสำเนาควบคุม', 'Search controlled copies')}
+              placeholder={t(
+                'ค้นหาเลขที่สำเนา, แผนก, ผู้รับ, เลขที่เอกสาร...',
+                'Search copy no., department, recipient, doc no....'
+              )}
               className="dp-input w-full rounded-2xl py-2 pl-10 pr-3.5 text-xs sm:text-sm"
             />
           </div>
@@ -535,12 +582,12 @@ function CopiesContent() {
               setActiveFilter(e.target.value as 'all' | 'true' | 'false');
               setPage(1);
             }}
-            aria-label="กรองตามสถานะสำเนา"
+            aria-label={t('กรองตามสถานะสำเนา', 'Filter by copy status')}
             className="dp-input rounded-2xl px-3 py-2 text-xs sm:text-sm"
           >
-            <option value="all">สำเนาทั้งหมด</option>
-            <option value="true">เฉพาะสำเนาที่ใช้งานอยู่</option>
-            <option value="false">เฉพาะสำเนาที่ยกเลิกแล้ว</option>
+            <option value="all">{t('สำเนาทั้งหมด', 'All copies')}</option>
+            <option value="true">{t('เฉพาะสำเนาที่ใช้งานอยู่', 'Active copies only')}</option>
+            <option value="false">{t('เฉพาะสำเนาที่ยกเลิกแล้ว', 'Recalled / inactive only')}</option>
           </select>
         </div>
 
@@ -549,8 +596,8 @@ function CopiesContent() {
         ) : errorMsg ? (
           <ErrorRetryCard message={errorMsg} onRetry={loadCopies} />
         ) : items.length === 0 ? (
-          <div className="p-10 text-center text-xs text-[#5C738D] dark:text-[#9DB2C7]">
-            ยังไม่มีรายการบันทึกสำเนาควบคุม
+          <div className="p-10 text-center text-xs text-[var(--dp-text-muted)]">
+            {t('ยังไม่มีรายการบันทึกสำเนาควบคุม', 'No controlled copies recorded')}
           </div>
         ) : (
           <>
@@ -558,17 +605,17 @@ function CopiesContent() {
               <table className="w-full min-w-[860px] border-collapse text-left text-xs sm:text-[13px]">
                 <thead>
                   <tr
-                    className="border-b border-[var(--dp-glass-border)] text-xs font-bold text-[#39516E] dark:text-[#E8EDF2]"
+                    className="border-b border-[var(--dp-glass-border)] text-xs font-bold text-[var(--dp-text-secondary)]"
                     style={{ backgroundColor: 'var(--dp-table-header)' }}
                   >
-                    <th className="px-4 py-3.5">เลขที่เอกสาร / Rev</th>
-                    <th className="px-4 py-3.5">เลขที่สำเนา</th>
-                    <th className="px-4 py-3.5">จำนวน</th>
-                    <th className="px-4 py-3.5">แผนกหรือที่อยู่ผู้รับสำเนา</th>
-                    <th className="px-4 py-3.5">ผู้รับ</th>
-                    <th className="px-4 py-3.5">วันที่ทำสำเนา (พ.ศ.)</th>
-                    <th className="px-4 py-3.5">สถานะ</th>
-                    <th className="px-4 py-3.5 text-right">จัดการ</th>
+                    <th className="px-4 py-3.5">{t('เลขที่เอกสาร / Rev', 'Doc No. / Rev')}</th>
+                    <th className="px-4 py-3.5">{t('เลขที่สำเนา', 'Copy No.')}</th>
+                    <th className="px-4 py-3.5">{t('จำนวน', 'Qty')}</th>
+                    <th className="px-4 py-3.5">{t('แผนกหรือที่อยู่ผู้รับสำเนา', 'Department / Location')}</th>
+                    <th className="px-4 py-3.5">{t('ผู้รับ', 'Recipient')}</th>
+                    <th className="px-4 py-3.5">{t('วันที่ทำสำเนา (พ.ศ.)', 'Copy Date (B.E.)')}</th>
+                    <th className="px-4 py-3.5">{t('สถานะ', 'Status')}</th>
+                    <th className="px-4 py-3.5 text-right">{t('จัดการ', 'Action')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--dp-glass-border)]">
@@ -577,42 +624,48 @@ function CopiesContent() {
                       <td className="px-4 py-3.5">
                         <Link
                           href={`/documents/${copy.revisionId}`}
-                          className="dp-tabular font-bold text-[#0B8E8E] hover:underline dark:text-[#28C8C8]"
+                          className="dp-tabular font-bold text-[var(--dp-accent-strong)] hover:underline"
                         >
                           {copy.docNumber} Rev {copy.revisionNo}
                         </Link>
                       </td>
-                      <td className="dp-tabular px-4 py-3.5 font-semibold text-[#142B46] dark:text-white">
+                      <td className="dp-tabular px-4 py-3.5 font-semibold text-[var(--dp-text-primary)]">
                         {copy.copyNumber}
                       </td>
-                      <td className="dp-tabular px-4 py-3.5">{copy.copyCount} ชุด</td>
-                      <td className="px-4 py-3.5 font-medium text-[#142B46] dark:text-white">
+                      <td className="dp-tabular px-4 py-3.5 text-[var(--dp-text-primary)]">
+                        {t(`${copy.copyCount} ชุด`, `${copy.copyCount} set(s)`)}
+                      </td>
+                      <td className="px-4 py-3.5 font-medium text-[var(--dp-text-primary)]">
                         {copy.departmentOrLocation}
                       </td>
-                      <td className="px-4 py-3.5 text-[#39516E] dark:text-[#E8EDF2]">
+                      <td className="px-4 py-3.5 text-[var(--dp-text-secondary)]">
                         {copy.recipientName}
                       </td>
-                      <td className="dp-tabular px-4 py-3.5 text-[#5C738D] dark:text-[#9DB2C7]">
+                      <td className="dp-tabular px-4 py-3.5 text-[var(--dp-text-muted)]">
                         {copy.copiedAtTh}
                       </td>
                       <td className="px-4 py-3.5">
                         <span
                           className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
                             copy.isActive
-                              ? 'border-[#12A6A0]/40 bg-[#12A6A0]/15 text-[#0B8E8E] dark:text-[#28C8C8]'
-                              : 'border-[var(--dp-glass-border)] bg-[var(--dp-glass-subtle)] text-[#5C738D] dark:text-[#9DB2C7]'
+                              ? 'border-[var(--dp-accent)]/40 bg-[var(--dp-accent-soft)] text-[var(--dp-accent-strong)]'
+                              : 'border-[var(--dp-glass-border)] bg-[var(--dp-glass-subtle)] text-[var(--dp-text-muted)]'
                           }`}
                         >
-                          {copy.isActive ? 'ใช้งานอยู่' : 'ยกเลิก / เก็บคืนแล้ว'}
+                          {copy.isActive
+                            ? t('ใช้งานอยู่', 'Active')
+                            : t('ยกเลิก / เก็บคืนแล้ว', 'Recalled / Inactive')}
                         </span>
                       </td>
                       <td className="px-4 py-3.5 text-right">
                         <button
                           type="button"
                           onClick={() => void handleToggleActive(copy)}
-                          className="dp-glass-subtle rounded-xl px-2.5 py-1 text-xs font-semibold text-[#142B46] hover:border-[#12A6A0] dark:text-white"
+                          className="dp-glass-subtle rounded-xl px-2.5 py-1 text-xs font-semibold text-[var(--dp-text-primary)] hover:border-[var(--dp-accent)]"
                         >
-                          {copy.isActive ? 'บันทึกเก็บคืน' : 'เปิดใช้งานใหม่'}
+                          {copy.isActive
+                            ? t('บันทึกเก็บคืน', 'Mark Recalled')
+                            : t('เปิดใช้งานใหม่', 'Reactivate')}
                         </button>
                       </td>
                     </tr>

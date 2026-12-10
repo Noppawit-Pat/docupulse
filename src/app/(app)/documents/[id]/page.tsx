@@ -22,6 +22,7 @@ import { useCurrentUser } from '@/components/AppShell';
 import { BuddhistDateInput } from '@/components/BuddhistDateInput';
 import { DocumentForm, validateClientUploadFile } from '@/components/DocumentForm';
 import { DocumentViewer } from '@/components/DocumentViewer';
+import { useLanguage } from '@/components/LanguageProvider';
 import { StatusPill } from '@/components/StatusPill';
 import { WorkflowStatusBar } from '@/components/WorkflowStatusBar';
 import { useToast } from '@/components/ToastProvider';
@@ -29,6 +30,7 @@ import { ErrorRetryCard } from '@/components/WorkflowUiShared';
 import type { AuthUser } from '@/lib/auth';
 import { addYearsIso } from '@/lib/dates';
 import { DEFAULT_APP_SETTINGS, type PermissionCode, type WorkflowAction, type WorkflowStatus } from '@/lib/domain';
+import { getDocTypeLabel, getStatusLabel, getWorkflowActionLabel } from '@/lib/i18n';
 import { canPerformAction } from '@/lib/rbac';
 import type { PublicDocumentRevision } from '@/lib/workflow';
 
@@ -70,6 +72,7 @@ export default function DocumentDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const { user, permissions, hasPerm } = useCurrentUser();
+  const { locale, t } = useLanguage();
   const { showToast } = useToast();
 
   const documentId = typeof params?.id === 'string' ? params.id : '';
@@ -118,18 +121,25 @@ export default function DocumentDetailPage() {
       });
       const payload = await res.json().catch(() => null);
       if (!res.ok || !payload?.document) {
-        setErrorMsg(payload?.error ?? 'ไม่สามารถโหลดรายละเอียดเอกสารได้');
+        setErrorMsg(
+          payload?.error ?? t('ไม่สามารถโหลดรายละเอียดเอกสารได้', 'Unable to load document details')
+        );
         setDetail(null);
       } else {
         setDetail(payload as DocumentDetailResponse);
       }
     } catch {
-      setErrorMsg('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อโหลดรายละเอียดเอกสารได้');
+      setErrorMsg(
+        t(
+          'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อโหลดรายละเอียดเอกสารได้',
+          'Unable to connect to the server to load document details'
+        )
+      );
       setDetail(null);
     } finally {
       setLoading(false);
     }
-  }, [documentId]);
+  }, [documentId, t]);
 
   useEffect(() => {
     void loadDetail();
@@ -177,28 +187,36 @@ export default function DocumentDetailPage() {
       );
       const data = await res.json().catch(() => null);
       if (!res.ok) {
-        const msg = data?.error ?? 'ไม่สามารถเปลี่ยนสถานะเอกสารได้';
+        const msg = data?.error ?? t('ไม่สามารถเปลี่ยนสถานะเอกสารได้', 'Unable to update document status');
         if (modalMode) {
           setModalError(msg);
         } else {
-          showToast({ title: 'ดำเนินการไม่สำเร็จ', description: msg, variant: 'error' });
+          showToast({
+            title: t('ดำเนินการไม่สำเร็จ', 'Action failed'),
+            description: msg,
+            variant: 'error',
+          });
         }
         return;
       }
       setModalMode(null);
       setModalComment('');
       showToast({
-        title: successTitle ?? 'อัปเดตสถานะเอกสารสำเร็จ',
+        title: successTitle ?? t('อัปเดตสถานะเอกสารสำเร็จ', 'Document status updated'),
         description: `${detail.document.docNumber} Rev ${detail.document.revisionNo}`,
         variant: 'success',
       });
       await loadDetail();
     } catch {
-      const msg = 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อดำเนินการได้';
+      const msg = t('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อดำเนินการได้', 'Unable to connect to the server');
       if (modalMode) {
         setModalError(msg);
       } else {
-        showToast({ title: 'เชื่อมต่อไม่สำเร็จ', description: msg, variant: 'error' });
+        showToast({
+          title: t('เชื่อมต่อไม่สำเร็จ', 'Connection error'),
+          description: msg,
+          variant: 'error',
+        });
       }
     } finally {
       setBusyAction(null);
@@ -216,22 +234,26 @@ export default function DocumentDetailPage() {
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.document?.id) {
         showToast({
-          title: 'สร้าง Revision ใหม่ไม่สำเร็จ',
-          description: data?.error ?? 'กรุณาตรวจสอบว่าไม่มีฉบับร่างค้างอยู่',
+          title: t('สร้าง Revision ใหม่ไม่สำเร็จ', 'Failed to create new revision'),
+          description:
+            data?.error ?? t('กรุณาตรวจสอบว่าไม่มีฉบับร่างค้างอยู่', 'Ensure no draft revision already exists'),
           variant: 'error',
         });
         return;
       }
       showToast({
-        title: 'สร้าง Revision ใหม่สำเร็จ',
-        description: `เปิดฉบับร่าง Rev ${data.document.revisionNo} แล้ว`,
+        title: t('สร้าง Revision ใหม่สำเร็จ', 'New revision created'),
+        description: t(
+          `เปิดฉบับร่าง Rev ${data.document.revisionNo} แล้ว`,
+          `Opened draft Rev ${data.document.revisionNo}`
+        ),
         variant: 'success',
       });
       router.push(`/documents/${data.document.id}`);
     } catch {
       showToast({
-        title: 'เชื่อมต่อไม่สำเร็จ',
-        description: 'ไม่สามารถสร้าง Revision ใหม่ได้ในขณะนี้',
+        title: t('เชื่อมต่อไม่สำเร็จ', 'Connection error'),
+        description: t('ไม่สามารถสร้าง Revision ใหม่ได้ในขณะนี้', 'Unable to create a new revision right now'),
         variant: 'error',
       });
     } finally {
@@ -244,7 +266,7 @@ export default function DocumentDetailPage() {
     e.target.value = '';
     if (!file || !detail || uploadingFile) return;
 
-    const precheckError = validateClientUploadFile(file, maxUploadSizeMb);
+    const precheckError = validateClientUploadFile(file, maxUploadSizeMb, locale);
     if (precheckError) {
       setUploadError(precheckError);
       return;
@@ -264,18 +286,20 @@ export default function DocumentDetailPage() {
       );
       const data = await res.json().catch(() => null);
       if (!res.ok) {
-        setUploadError(data?.error ?? 'อัปโหลดไฟล์ไม่สำเร็จ');
+        setUploadError(data?.error ?? t('อัปโหลดไฟล์ไม่สำเร็จ', 'File upload failed'));
         return;
       }
       showToast({
-        title: 'อัปโหลดไฟล์เอกสารสำเร็จ',
+        title: t('อัปโหลดไฟล์เอกสารสำเร็จ', 'Document file uploaded'),
         description: file.name,
         variant: 'success',
       });
       setViewerRefreshKey((k) => k + 1);
       await loadDetail();
     } catch {
-      setUploadError('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่ออัปโหลดไฟล์ได้');
+      setUploadError(
+        t('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่ออัปโหลดไฟล์ได้', 'Unable to connect to the server to upload file')
+      );
     } finally {
       setUploadingFile(false);
     }
@@ -303,31 +327,44 @@ export default function DocumentDetailPage() {
     if (!modalMode) return;
     if (modalMode === 'REJECT') {
       if (!modalComment.trim()) {
-        setModalError('กรุณาระบุเหตุผลในการตีกลับหรือไม่อนุมัติเอกสาร');
+        setModalError(
+          t('กรุณาระบุเหตุผลในการตีกลับหรือไม่อนุมัติเอกสาร', 'Please enter a rejection reason')
+        );
         return;
       }
-      void executeTransition('REJECT', { comment: modalComment.trim() }, 'ตีกลับเอกสารแล้ว');
+      void executeTransition(
+        'REJECT',
+        { comment: modalComment.trim() },
+        t('ตีกลับเอกสารแล้ว', 'Document rejected')
+      );
     } else if (modalMode === 'MANUAL_CANCEL') {
       if (!modalComment.trim()) {
-        setModalError('กรุณาระบุเหตุผลในการยกเลิกเอกสาร');
+        setModalError(t('กรุณาระบุเหตุผลในการยกเลิกเอกสาร', 'Please enter a cancellation reason'));
         return;
       }
       void executeTransition(
         'MANUAL_CANCEL',
         { cancellationReason: modalComment.trim() },
-        'ยกเลิกเอกสารแล้ว'
+        t('ยกเลิกเอกสารแล้ว', 'Document cancelled')
       );
     } else if (modalMode === 'PUBLISH_ACTIVE') {
       if (!modalEffectiveDate) {
-        setModalError('กรุณาระบุวันที่เริ่มใช้เอกสาร');
+        setModalError(t('กรุณาระบุวันที่เริ่มใช้เอกสาร', 'Please select an effective date'));
         return;
       }
       if (!modalNextReviewDate) {
-        setModalError('กรุณาระบุวันที่ทบทวนเอกสารครั้งถัดไป');
+        setModalError(
+          t('กรุณาระบุวันที่ทบทวนเอกสารครั้งถัดไป', 'Please select the next review date')
+        );
         return;
       }
       if (modalNextReviewDate <= modalEffectiveDate) {
-        setModalError('วันครบกำหนดทบทวนต้องมากกว่าวันที่เริ่มใช้เอกสาร');
+        setModalError(
+          t(
+            'วันครบกำหนดทบทวนต้องมากกว่าวันที่เริ่มใช้เอกสาร',
+            'Next review date must be after the effective date'
+          )
+        );
         return;
       }
       void executeTransition(
@@ -337,15 +374,22 @@ export default function DocumentDetailPage() {
           nextReviewDate: modalNextReviewDate,
           comment: modalComment.trim() || undefined,
         },
-        'ประกาศใช้เอกสาร (ACTIVE) สำเร็จ'
+        t('ประกาศใช้เอกสาร (ACTIVE) สำเร็จ', 'Document published (ACTIVE)')
       );
     } else if (modalMode === 'CONFIRM_NO_CHANGE') {
       if (!modalNextReviewDate) {
-        setModalError('กรุณาระบุวันที่ทบทวนเอกสารครั้งถัดไป');
+        setModalError(
+          t('กรุณาระบุวันที่ทบทวนเอกสารครั้งถัดไป', 'Please select the next review date')
+        );
         return;
       }
       if (detail && modalNextReviewDate <= detail.document.effectiveDate) {
-        setModalError('วันครบกำหนดทบทวนต้องมากกว่าวันที่เริ่มใช้เอกสาร');
+        setModalError(
+          t(
+            'วันครบกำหนดทบทวนต้องมากกว่าวันที่เริ่มใช้เอกสาร',
+            'Next review date must be after the effective date'
+          )
+        );
         return;
       }
       void executeTransition(
@@ -354,7 +398,7 @@ export default function DocumentDetailPage() {
           nextReviewDate: modalNextReviewDate,
           comment: modalComment.trim() || undefined,
         },
-        'ยืนยันคงใช้เอกสารต่อแล้ว'
+        t('ยืนยันคงใช้เอกสารต่อแล้ว', 'Continued use confirmed')
       );
     }
   };
@@ -374,7 +418,12 @@ export default function DocumentDetailPage() {
   }
 
   if (errorMsg || !detail) {
-    return <ErrorRetryCard message={errorMsg ?? 'ไม่พบเอกสารที่ระบุ'} onRetry={loadDetail} />;
+    return (
+      <ErrorRetryCard
+        message={errorMsg ?? t('ไม่พบเอกสารที่ระบุ', 'Requested document was not found')}
+        onRetry={loadDetail}
+      />
+    );
   }
 
   const doc = detail.document;
@@ -413,25 +462,26 @@ export default function DocumentDetailPage() {
             <div className="flex flex-wrap items-center gap-2.5">
               <Link
                 href="/master-list"
-                className="dp-glass-subtle inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-semibold text-[#39516E] hover:border-[#12A6A0] dark:text-[#E8EDF2]"
+                className="dp-glass-subtle inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-semibold text-[var(--dp-text-secondary)] hover:border-[var(--dp-accent)]"
               >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                <span>ทะเบียนเอกสาร</span>
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t('ทะเบียนเอกสาร', 'Master List')}</span>
               </Link>
-              <span className="dp-tabular rounded-xl bg-[#12A6A0]/15 px-3 py-1 text-xs font-extrabold text-[#0B8E8E] dark:text-[#28C8C8]">
+              <span className="dp-tabular rounded-xl bg-[var(--dp-accent-soft)] px-3 py-1 text-xs font-extrabold text-[var(--dp-accent-strong)]">
                 {doc.docNumber}
               </span>
-              <span className="dp-tabular rounded-xl bg-[#142B46]/8 px-2.5 py-1 text-xs font-bold text-[#142B46] dark:bg-white/10 dark:text-white">
+              <span className="dp-tabular rounded-xl bg-[var(--dp-glass-border)] px-2.5 py-1 text-xs font-bold text-[var(--dp-text-primary)]">
                 Rev {doc.revisionNo}
               </span>
             </div>
 
-            <h1 className="mt-3 text-xl font-bold text-[#142B46] sm:text-2xl dark:text-white">
+            <h1 className="mt-3 text-xl font-bold text-[var(--dp-text-primary)] sm:text-2xl">
               {doc.title}
             </h1>
-            <p className="mt-1 text-xs text-[#5C738D] dark:text-[#9DB2C7]">
-              {doc.docTypeLabelTh}
-              {doc.docSubtype ? ` · ${doc.docSubtype}` : ''} · หมวดหมู่ {doc.category}
+            <p className="mt-1 text-xs text-[var(--dp-text-muted)]">
+              {getDocTypeLabel(doc.docType, locale, doc.docTypeLabelTh)}
+              {doc.docSubtype ? ` · ${doc.docSubtype}` : ''} ·{' '}
+              {t(`หมวดหมู่ ${doc.category}`, `Category ${doc.category}`)}
             </p>
           </div>
 
@@ -440,10 +490,14 @@ export default function DocumentDetailPage() {
               <button
                 type="button"
                 onClick={() => setEditingDraft((v) => !v)}
-                className="dp-glass-subtle inline-flex items-center gap-1.5 rounded-2xl px-3.5 py-2 text-xs font-semibold text-[#142B46] hover:border-[#12A6A0] dark:text-white"
+                className="dp-glass-subtle inline-flex items-center gap-1.5 rounded-2xl px-3.5 py-2 text-xs font-semibold text-[var(--dp-text-primary)] hover:border-[var(--dp-accent)]"
               >
-                <Edit3 className="h-4 w-4 text-[#12A6A0]" />
-                <span>{editingDraft ? 'ปิดหน้าแก้ไข' : 'แก้ไขข้อมูลฉบับร่าง'}</span>
+                <Edit3 className="h-4 w-4 text-[var(--dp-accent)]" aria-hidden="true" />
+                <span>
+                  {editingDraft
+                    ? t('ปิดหน้าแก้ไข', 'Close Editor')
+                    : t('แก้ไขข้อมูลฉบับร่าง', 'Edit Draft Details')}
+                </span>
               </button>
             )}
 
@@ -452,13 +506,21 @@ export default function DocumentDetailPage() {
                 type="button"
                 disabled={!doc.hasFile || busyAction !== null}
                 onClick={() =>
-                  void executeTransition('SUBMIT_REVIEW', undefined, 'ส่งเอกสารเข้าสู่การทบทวนแล้ว')
+                  void executeTransition(
+                    'SUBMIT_REVIEW',
+                    undefined,
+                    t('ส่งเอกสารเข้าสู่การทบทวนแล้ว', 'Submitted for review')
+                  )
                 }
-                title={!doc.hasFile ? 'กรุณาอัปโหลดไฟล์เอกสารก่อนส่งทบทวน' : undefined}
+                title={
+                  !doc.hasFile
+                    ? t('กรุณาอัปโหลดไฟล์เอกสารก่อนส่งทบทวน', 'Please upload a file before submitting')
+                    : undefined
+                }
                 className="dp-btn-primary inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-semibold"
               >
-                <Send className="h-4 w-4" />
-                <span>ส่งทบทวน</span>
+                <Send className="h-4 w-4" aria-hidden="true" />
+                <span>{t('ส่งทบทวน', 'Submit for Review')}</span>
               </button>
             )}
 
@@ -467,12 +529,16 @@ export default function DocumentDetailPage() {
                 type="button"
                 disabled={busyAction !== null}
                 onClick={() =>
-                  void executeTransition('REVIEW_PASS', undefined, 'บันทึกผลการทบทวนผ่านแล้ว')
+                  void executeTransition(
+                    'REVIEW_PASS',
+                    undefined,
+                    t('บันทึกผลการทบทวนผ่านแล้ว', 'Marked as reviewed')
+                  )
                 }
                 className="dp-btn-primary inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-semibold"
               >
-                <CheckCircle2 className="h-4 w-4" />
-                <span>ทบทวนผ่าน</span>
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                <span>{t('ทบทวนผ่าน', 'Pass Review')}</span>
               </button>
             )}
 
@@ -481,12 +547,16 @@ export default function DocumentDetailPage() {
                 type="button"
                 disabled={busyAction !== null}
                 onClick={() =>
-                  void executeTransition('SUBMIT_APPROVE', undefined, 'ส่งเอกสารขออนุมัติแล้ว')
+                  void executeTransition(
+                    'SUBMIT_APPROVE',
+                    undefined,
+                    t('ส่งเอกสารขออนุมัติแล้ว', 'Submitted for approval')
+                  )
                 }
                 className="dp-btn-primary inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-semibold"
               >
-                <Send className="h-4 w-4" />
-                <span>ส่งอนุมัติ</span>
+                <Send className="h-4 w-4" aria-hidden="true" />
+                <span>{t('ส่งอนุมัติ', 'Submit for Approval')}</span>
               </button>
             )}
 
@@ -494,11 +564,17 @@ export default function DocumentDetailPage() {
               <button
                 type="button"
                 disabled={busyAction !== null}
-                onClick={() => void executeTransition('APPROVE', undefined, 'อนุมัติเอกสารแล้ว')}
+                onClick={() =>
+                  void executeTransition(
+                    'APPROVE',
+                    undefined,
+                    t('อนุมัติเอกสารแล้ว', 'Document approved')
+                  )
+                }
                 className="dp-btn-primary inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-semibold"
               >
-                <BadgeCheck className="h-4 w-4" />
-                <span>อนุมัติเอกสาร</span>
+                <BadgeCheck className="h-4 w-4" aria-hidden="true" />
+                <span>{t('อนุมัติเอกสาร', 'Approve Document')}</span>
               </button>
             )}
 
@@ -507,10 +583,14 @@ export default function DocumentDetailPage() {
                 type="button"
                 disabled={busyAction !== null}
                 onClick={() => openModal('REJECT')}
-                className="inline-flex items-center gap-1.5 rounded-2xl border border-[#C32B83]/45 bg-[#F7B7D4]/25 px-4 py-2 text-xs font-semibold text-[#C32B83] transition hover:bg-[#F7B7D4]/40 dark:text-[#F7B7D4]"
+                className="inline-flex items-center gap-1.5 rounded-2xl border border-[var(--dp-danger-border)] bg-[var(--dp-danger-bg)] px-4 py-2 text-xs font-semibold text-[var(--dp-danger)] transition hover:opacity-90"
               >
-                <X className="h-4 w-4" />
-                <span>{doc.status === 'PENDING_APPROVED' ? 'ไม่อนุมัติ / ตีกลับ' : 'ตีกลับแก้ไข'}</span>
+                <X className="h-4 w-4" aria-hidden="true" />
+                <span>
+                  {doc.status === 'PENDING_APPROVED'
+                    ? t('ไม่อนุมัติ / ตีกลับ', 'Disapprove / Reject')
+                    : t('ตีกลับแก้ไข', 'Reject for Revision')}
+                </span>
               </button>
             )}
 
@@ -519,12 +599,16 @@ export default function DocumentDetailPage() {
                 type="button"
                 disabled={busyAction !== null}
                 onClick={() =>
-                  void executeTransition('REOPEN_DRAFT', undefined, 'นำเอกสารกลับเป็นฉบับร่างแล้ว')
+                  void executeTransition(
+                    'REOPEN_DRAFT',
+                    undefined,
+                    t('นำเอกสารกลับเป็นฉบับร่างแล้ว', 'Returned to draft')
+                  )
                 }
                 className="dp-btn-primary inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-semibold"
               >
-                <RotateCcw className="h-4 w-4" />
-                <span>นำกลับแก้ไขเป็นร่าง</span>
+                <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                <span>{t('นำกลับแก้ไขเป็นร่าง', 'Return to Draft')}</span>
               </button>
             )}
 
@@ -535,8 +619,8 @@ export default function DocumentDetailPage() {
                 onClick={() => openModal('PUBLISH_ACTIVE')}
                 className="dp-btn-primary inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-semibold"
               >
-                <BadgeCheck className="h-4 w-4" />
-                <span>ประกาศใช้ (ACTIVE)</span>
+                <BadgeCheck className="h-4 w-4" aria-hidden="true" />
+                <span>{t('ประกาศใช้ (ACTIVE)', 'Publish (ACTIVE)')}</span>
               </button>
             )}
 
@@ -547,8 +631,8 @@ export default function DocumentDetailPage() {
                 onClick={() => void handleCreateNewRevision()}
                 className="dp-btn-primary inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-semibold"
               >
-                <GitBranchPlus className="h-4 w-4" />
-                <span>สร้าง Revision ใหม่</span>
+                <GitBranchPlus className="h-4 w-4" aria-hidden="true" />
+                <span>{t('สร้าง Revision ใหม่', 'Create New Revision')}</span>
               </button>
             )}
 
@@ -557,10 +641,10 @@ export default function DocumentDetailPage() {
                 type="button"
                 disabled={busyAction !== null}
                 onClick={() => openModal('CONFIRM_NO_CHANGE')}
-                className="dp-glass-subtle inline-flex items-center gap-1.5 rounded-2xl px-3.5 py-2 text-xs font-semibold text-[#0B8E8E] hover:border-[#12A6A0] dark:text-[#28C8C8]"
+                className="dp-glass-subtle inline-flex items-center gap-1.5 rounded-2xl px-3.5 py-2 text-xs font-semibold text-[var(--dp-accent-strong)] hover:border-[var(--dp-accent)]"
               >
-                <CheckCircle2 className="h-4 w-4" />
-                <span>ยืนยันคงใช้ต่อ</span>
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                <span>{t('ยืนยันคงใช้ต่อ', 'Confirm No Change')}</span>
               </button>
             )}
 
@@ -569,10 +653,10 @@ export default function DocumentDetailPage() {
                 type="button"
                 disabled={busyAction !== null}
                 onClick={() => openModal('MANUAL_CANCEL')}
-                className="inline-flex items-center gap-1.5 rounded-2xl border border-[#C32B83]/45 bg-[#F7B7D4]/20 px-3.5 py-2 text-xs font-semibold text-[#C32B83] transition hover:bg-[#F7B7D4]/35 dark:text-[#F7B7D4]"
+                className="inline-flex items-center gap-1.5 rounded-2xl border border-[var(--dp-danger-border)] bg-[var(--dp-danger-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--dp-danger)] transition hover:opacity-90"
               >
-                <Ban className="h-4 w-4" />
-                <span>ยกเลิกเอกสาร</span>
+                <Ban className="h-4 w-4" aria-hidden="true" />
+                <span>{t('ยกเลิกเอกสาร', 'Cancel Document')}</span>
               </button>
             )}
           </div>
@@ -582,22 +666,30 @@ export default function DocumentDetailPage() {
 
         {/* Contextual Workflow Guidance */}
         {doc.status === 'DRAFT' && !doc.hasFile && (
-          <div className="mt-4 rounded-2xl border border-amber-400/40 bg-amber-50/75 px-4 py-2.5 text-xs font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
-            กรุณาอัปโหลดไฟล์เอกสาร (PDF, Word, Excel หรือรูปภาพ) ด้านล่างก่อนกดส่งทบทวน
+          <div className="mt-4 rounded-2xl border border-[var(--dp-warning-border)] bg-[var(--dp-warning-bg)] px-4 py-2.5 text-xs font-medium text-[var(--dp-warning)]">
+            {t(
+              'กรุณาอัปโหลดไฟล์เอกสาร (PDF, Word, Excel หรือรูปภาพ) ด้านล่างก่อนกดส่งทบทวน',
+              'Please upload a document file (PDF, Word, Excel, or image) below before submitting for review.'
+            )}
           </div>
         )}
 
         {isSelfReviewBlocked && (
-          <div className="mt-4 rounded-2xl border border-[#C32B83]/35 bg-[#F7B7D4]/20 px-4 py-2.5 text-xs font-medium text-[#C32B83] dark:text-[#F7B7D4]">
-            ผู้จัดทำเอกสารไม่สามารถทบทวนเอกสารของตนเองได้ กรุณาให้ผู้ทบทวนท่านอื่นดำเนินการ
+          <div className="mt-4 rounded-2xl border border-[var(--dp-danger-border)] bg-[var(--dp-danger-bg)] px-4 py-2.5 text-xs font-medium text-[var(--dp-danger)]">
+            {t(
+              'ผู้จัดทำเอกสารไม่สามารถทบทวนเอกสารของตนเองได้ กรุณาให้ผู้ทบทวนท่านอื่นดำเนินการ',
+              'The document creator cannot review their own document. Another reviewer must perform the review.'
+            )}
           </div>
         )}
 
         {doc.rejectionReason && (
-          <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-[#C32B83]/40 bg-[#F7B7D4]/20 px-4 py-3 text-xs text-[#C32B83] dark:text-[#F7B7D4]">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-[var(--dp-danger-border)] bg-[var(--dp-danger-bg)] px-4 py-3 text-xs text-[var(--dp-danger)]">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <div>
-              <span className="font-bold">เหตุผลที่ถูกตีกลับ / ไม่อนุมัติ: </span>
+              <span className="font-bold">
+                {t('เหตุผลที่ถูกตีกลับ / ไม่อนุมัติ: ', 'Rejection / Disapproval Reason: ')}
+              </span>
               <span>{doc.rejectionReason}</span>
             </div>
           </div>
@@ -607,8 +699,8 @@ export default function DocumentDetailPage() {
       {/* Inline Draft Edit Form */}
       {editingDraft && doc.status === 'DRAFT' && canEditDraft && (
         <section className="dp-glass rounded-2xl p-5 sm:p-6">
-          <h2 className="mb-4 text-sm font-bold text-[#142B46] dark:text-white">
-            แก้ไขข้อมูลเอกสารฉบับร่าง
+          <h2 className="mb-4 text-sm font-bold text-[var(--dp-text-primary)]">
+            {t('แก้ไขข้อมูลเอกสารฉบับร่าง', 'Edit Draft Document Details')}
           </h2>
           <DocumentForm
             mode="edit"
@@ -639,24 +731,30 @@ export default function DocumentDetailPage() {
         <section className="dp-glass rounded-2xl p-5">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div>
-              <h2 className="text-sm font-bold text-[#142B46] dark:text-white">
-                ไฟล์เอกสารแนบ (เข้ารหัส AES-256-GCM บนเซิร์ฟเวอร์)
+              <h2 className="text-sm font-bold text-[var(--dp-text-primary)]">
+                {t(
+                  'ไฟล์เอกสารแนบ (เข้ารหัส AES-256-GCM บนเซิร์ฟเวอร์)',
+                  'Document Attachment (AES-256-GCM encrypted on server)'
+                )}
               </h2>
-              <p className="mt-0.5 text-xs text-[#5C738D] dark:text-[#9DB2C7]">
+              <p className="mt-0.5 text-xs text-[var(--dp-text-muted)]">
                 {doc.originalFileName
-                  ? `ไฟล์ปัจจุบัน: ${doc.originalFileName}`
-                  : `รองรับ PDF, DOC/DOCX, XLS/XLSX, JPG/PNG สูงสุด ${maxUploadSizeMb} MB`}
+                  ? t(`ไฟล์ปัจจุบัน: ${doc.originalFileName}`, `Current file: ${doc.originalFileName}`)
+                  : t(
+                      `รองรับ PDF, DOC/DOCX, XLS/XLSX, JPG/PNG สูงสุด ${maxUploadSizeMb} MB`,
+                      `Supports PDF, DOC/DOCX, XLS/XLSX, JPG/PNG up to ${maxUploadSizeMb} MB`
+                    )}
               </p>
             </div>
 
             <label className="dp-btn-primary inline-flex cursor-pointer items-center gap-2 self-start rounded-2xl px-4 py-2 text-xs font-semibold">
-              <FileUp className="h-4 w-4" />
+              <FileUp className="h-4 w-4" aria-hidden="true" />
               <span>
                 {uploadingFile
-                  ? 'กำลังอัปโหลด...'
+                  ? t('กำลังอัปโหลด...', 'Uploading...')
                   : doc.hasFile
-                    ? 'อัปโหลดไฟล์ใหม่แทนที่'
-                    : 'อัปโหลดไฟล์เอกสาร'}
+                    ? t('อัปโหลดไฟล์ใหม่แทนที่', 'Replace File')
+                    : t('อัปโหลดไฟล์เอกสาร', 'Upload File')}
               </span>
               <input
                 type="file"
@@ -668,86 +766,100 @@ export default function DocumentDetailPage() {
             </label>
           </div>
           {uploadError && (
-            <p className="mt-2 text-xs font-medium text-[#C32B83] dark:text-[#F7B7D4]">
-              {uploadError}
-            </p>
+            <p className="mt-2 text-xs font-medium text-[var(--dp-danger)]">{uploadError}</p>
           )}
         </section>
       )}
 
       {/* Full Metadata Grid (20 fields) */}
       <section className="dp-glass rounded-2xl p-5 sm:p-6">
-        <h2 className="mb-4 text-sm font-bold text-[#142B46] dark:text-white">
-          ข้อมูลทะเบียนและรายละเอียดเอกสารควบคุม
+        <h2 className="mb-4 text-sm font-bold text-[var(--dp-text-primary)]">
+          {t('ข้อมูลทะเบียนและรายละเอียดเอกสารควบคุม', 'Document Registry Metadata & Control Details')}
         </h2>
 
         <dl className="grid gap-4 text-xs sm:grid-cols-2 lg:grid-cols-4">
           <div>
-            <dt className="font-semibold text-[#5C738D] dark:text-[#9DB2C7]">เลขที่เอกสาร</dt>
-            <dd className="dp-tabular mt-1 font-bold text-[#142B46] dark:text-white">
+            <dt className="font-semibold text-[var(--dp-text-muted)]">
+              {t('เลขที่เอกสาร', 'Document No.')}
+            </dt>
+            <dd className="dp-tabular mt-1 font-bold text-[var(--dp-text-primary)]">
               {doc.docNumber}
             </dd>
           </div>
           <div>
-            <dt className="font-semibold text-[#5C738D] dark:text-[#9DB2C7]">ครั้งที่แก้ไข (Rev)</dt>
-            <dd className="dp-tabular mt-1 font-bold text-[#142B46] dark:text-white">
+            <dt className="font-semibold text-[var(--dp-text-muted)]">
+              {t('ครั้งที่แก้ไข (Rev)', 'Revision')}
+            </dt>
+            <dd className="dp-tabular mt-1 font-bold text-[var(--dp-text-primary)]">
               Rev {doc.revisionNo}
             </dd>
           </div>
           <div>
-            <dt className="font-semibold text-[#5C738D] dark:text-[#9DB2C7]">ประเภทเอกสารหลัก</dt>
-            <dd className="mt-1 font-semibold text-[#142B46] dark:text-white">
-              {doc.docTypeLabelTh}
+            <dt className="font-semibold text-[var(--dp-text-muted)]">
+              {t('ประเภทเอกสารหลัก', 'Document Type')}
+            </dt>
+            <dd className="mt-1 font-semibold text-[var(--dp-text-primary)]">
+              {getDocTypeLabel(doc.docType, locale, doc.docTypeLabelTh)}
             </dd>
           </div>
           <div>
-            <dt className="font-semibold text-[#5C738D] dark:text-[#9DB2C7]">ประเภทย่อย</dt>
-            <dd className="mt-1 font-semibold text-[#142B46] dark:text-white">
+            <dt className="font-semibold text-[var(--dp-text-muted)]">
+              {t('ประเภทย่อย', 'Subtype')}
+            </dt>
+            <dd className="mt-1 font-semibold text-[var(--dp-text-primary)]">
               {doc.docSubtype || '—'}
             </dd>
           </div>
           <div>
-            <dt className="font-semibold text-[#5C738D] dark:text-[#9DB2C7]">หมวดหมู่</dt>
-            <dd className="mt-1 font-semibold text-[#142B46] dark:text-white">{doc.category}</dd>
+            <dt className="font-semibold text-[var(--dp-text-muted)]">
+              {t('หมวดหมู่', 'Category')}
+            </dt>
+            <dd className="mt-1 font-semibold text-[var(--dp-text-primary)]">{doc.category}</dd>
           </div>
           <div>
-            <dt className="font-semibold text-[#5C738D] dark:text-[#9DB2C7]">
-              วันประกาศใช้ / เริ่มใช้ (พ.ศ.)
+            <dt className="font-semibold text-[var(--dp-text-muted)]">
+              {t('วันประกาศใช้ / เริ่มใช้ (พ.ศ.)', 'Effective Date (B.E.)')}
             </dt>
-            <dd className="dp-tabular mt-1 font-bold text-[#0B8E8E] dark:text-[#28C8C8]">
+            <dd className="dp-tabular mt-1 font-bold text-[var(--dp-accent-strong)]">
               {doc.effectiveDateTh}
             </dd>
           </div>
           <div>
-            <dt className="font-semibold text-[#5C738D] dark:text-[#9DB2C7]">
-              วันครบกำหนดทบทวน (พ.ศ.)
+            <dt className="font-semibold text-[var(--dp-text-muted)]">
+              {t('วันครบกำหนดทบทวน (พ.ศ.)', 'Next Review Date (B.E.)')}
             </dt>
-            <dd className="dp-tabular mt-1 font-bold text-[#142B46] dark:text-white">
+            <dd className="dp-tabular mt-1 font-bold text-[var(--dp-text-primary)]">
               {doc.nextReviewDateTh}
             </dd>
           </div>
           <div>
-            <dt className="font-semibold text-[#5C738D] dark:text-[#9DB2C7]">ชื่อไฟล์แนบ</dt>
-            <dd className="mt-1 truncate font-semibold text-[#142B46] dark:text-white">
+            <dt className="font-semibold text-[var(--dp-text-muted)]">
+              {t('ชื่อไฟล์แนบ', 'Attachment File')}
+            </dt>
+            <dd className="mt-1 truncate font-semibold text-[var(--dp-text-primary)]">
               {doc.originalFileName || '—'}
             </dd>
           </div>
           <div>
-            <dt className="font-semibold text-[#5C738D] dark:text-[#9DB2C7]">ผู้จัดทำ / วันที่บันทึก</dt>
-            <dd className="mt-1 text-[#142B46] dark:text-white">
+            <dt className="font-semibold text-[var(--dp-text-muted)]">
+              {t('ผู้จัดทำ / วันที่บันทึก', 'Author / Recorded At')}
+            </dt>
+            <dd className="mt-1 text-[var(--dp-text-primary)]">
               {doc.recordedByName}{' '}
-              <span className="dp-tabular text-[#5C738D] dark:text-[#9DB2C7]">
+              <span className="dp-tabular text-[var(--dp-text-muted)]">
                 ({doc.recordedAtTh})
               </span>
             </dd>
           </div>
           <div>
-            <dt className="font-semibold text-[#5C738D] dark:text-[#9DB2C7]">ผู้ทบทวน / วันที่ทบทวน</dt>
-            <dd className="mt-1 text-[#142B46] dark:text-white">
+            <dt className="font-semibold text-[var(--dp-text-muted)]">
+              {t('ผู้ทบทวน / วันที่ทบทวน', 'Reviewer / Reviewed At')}
+            </dt>
+            <dd className="mt-1 text-[var(--dp-text-primary)]">
               {doc.reviewedByName ? (
                 <>
                   {doc.reviewedByName}{' '}
-                  <span className="dp-tabular text-[#5C738D] dark:text-[#9DB2C7]">
+                  <span className="dp-tabular text-[var(--dp-text-muted)]">
                     ({doc.reviewedAtTh})
                   </span>
                 </>
@@ -757,12 +869,14 @@ export default function DocumentDetailPage() {
             </dd>
           </div>
           <div>
-            <dt className="font-semibold text-[#5C738D] dark:text-[#9DB2C7]">ผู้อนุมัติ / วันที่อนุมัติ</dt>
-            <dd className="mt-1 text-[#142B46] dark:text-white">
+            <dt className="font-semibold text-[var(--dp-text-muted)]">
+              {t('ผู้อนุมัติ / วันที่อนุมัติ', 'Approver / Approved At')}
+            </dt>
+            <dd className="mt-1 text-[var(--dp-text-primary)]">
               {doc.approvedByName ? (
                 <>
                   {doc.approvedByName}{' '}
-                  <span className="dp-tabular text-[#5C738D] dark:text-[#9DB2C7]">
+                  <span className="dp-tabular text-[var(--dp-text-muted)]">
                     ({doc.approvedAtTh})
                   </span>
                 </>
@@ -772,36 +886,40 @@ export default function DocumentDetailPage() {
             </dd>
           </div>
           <div>
-            <dt className="font-semibold text-[#5C738D] dark:text-[#9DB2C7]">แก้ไขล่าสุดโดย</dt>
-            <dd className="mt-1 text-[#142B46] dark:text-white">
+            <dt className="font-semibold text-[var(--dp-text-muted)]">
+              {t('แก้ไขล่าสุดโดย', 'Last Edited By')}
+            </dt>
+            <dd className="mt-1 text-[var(--dp-text-primary)]">
               {doc.lastEditedByName}{' '}
-              <span className="dp-tabular text-[#5C738D] dark:text-[#9DB2C7]">
+              <span className="dp-tabular text-[var(--dp-text-muted)]">
                 ({doc.lastEditedAtTh})
               </span>
             </dd>
           </div>
           <div className="sm:col-span-2">
-            <dt className="font-semibold text-[#5C738D] dark:text-[#9DB2C7]">
-              แผนกที่มีสำเนาเอกสารควบคุม
+            <dt className="font-semibold text-[var(--dp-text-muted)]">
+              {t('แผนกที่มีสำเนาเอกสารควบคุม', 'Departments Holding Controlled Copies')}
             </dt>
             <dd className="mt-1.5 flex flex-wrap gap-1.5">
               {detail.copyDepartments.length > 0 ? (
                 detail.copyDepartments.map((dept) => (
                   <span
                     key={dept}
-                    className="rounded-full border border-[#12A6A0]/35 bg-[#12A6A0]/10 px-2.5 py-0.5 text-xs font-semibold text-[#0B8E8E] dark:text-[#28C8C8]"
+                    className="rounded-full border border-[var(--dp-accent)]/35 bg-[var(--dp-accent-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--dp-accent-strong)]"
                   >
                     {dept}
                   </span>
                 ))
               ) : (
-                <span className="text-[#5C738D] dark:text-[#9DB2C7]">ยังไม่มีสำเนาที่ใช้งานอยู่</span>
+                <span className="text-[var(--dp-text-muted)]">
+                  {t('ยังไม่มีสำเนาที่ใช้งานอยู่', 'No active controlled copies')}
+                </span>
               )}
             </dd>
           </div>
           <div className="sm:col-span-2">
-            <dt className="font-semibold text-[#5C738D] dark:text-[#9DB2C7]">หมายเหตุ</dt>
-            <dd className="mt-1 text-[#142B46] dark:text-white">{doc.notes || '—'}</dd>
+            <dt className="font-semibold text-[var(--dp-text-muted)]">{t('หมายเหตุ', 'Notes')}</dt>
+            <dd className="mt-1 text-[var(--dp-text-primary)]">{doc.notes || '—'}</dd>
           </div>
         </dl>
       </section>
@@ -826,17 +944,17 @@ export default function DocumentDetailPage() {
       <section className="grid gap-4 lg:grid-cols-2">
         <div className="dp-glass rounded-2xl p-5">
           <div className="mb-3.5 flex items-center justify-between gap-2">
-            <h2 className="flex items-center gap-2 text-sm font-bold text-[#142B46] dark:text-white">
-              <History className="h-4 w-4 text-[#12A6A0]" />
-              <span>ประวัติฉบับเอกสาร (Revisions)</span>
+            <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--dp-text-primary)]">
+              <History className="h-4 w-4 text-[var(--dp-accent)]" aria-hidden="true" />
+              <span>{t('ประวัติฉบับเอกสาร (Revisions)', 'Revision History')}</span>
             </h2>
             {hasPerm('copies:manage') && doc.status === 'ACTIVE' && (
               <Link
                 href={`/copies?docNumber=${encodeURIComponent(doc.docNumber)}`}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B8E8E] hover:underline dark:text-[#28C8C8]"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--dp-accent-strong)] hover:underline"
               >
-                <Copy className="h-3.5 w-3.5" />
-                <span>จัดการสำเนา</span>
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t('จัดการสำเนา', 'Manage Copies')}</span>
               </Link>
             )}
           </div>
@@ -848,16 +966,16 @@ export default function DocumentDetailPage() {
                   href={`/documents/${rev.id}`}
                   className={`flex items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 text-xs transition ${
                     rev.id === doc.id
-                      ? 'border-[#12A6A0] bg-[#12A6A0]/10 dark:bg-[#12A6A0]/20'
-                      : 'border-[var(--dp-glass-border)] bg-[var(--dp-glass-subtle)] hover:border-[#12A6A0]'
+                      ? 'border-[var(--dp-accent)] bg-[var(--dp-accent-soft)]'
+                      : 'border-[var(--dp-glass-border)] bg-[var(--dp-glass-subtle)] hover:border-[var(--dp-accent)]'
                   }`}
                 >
                   <div>
-                    <span className="dp-tabular font-bold text-[#142B46] dark:text-white">
+                    <span className="dp-tabular font-bold text-[var(--dp-text-primary)]">
                       Rev {rev.revisionNo}
                     </span>
-                    <span className="dp-tabular ml-2 text-[#5C738D] dark:text-[#9DB2C7]">
-                      มีผล {rev.effectiveDateTh}
+                    <span className="dp-tabular ml-2 text-[var(--dp-text-muted)]">
+                      {t(`มีผล ${rev.effectiveDateTh}`, `Effective ${rev.effectiveDateTh}`)}
                     </span>
                   </div>
                   <StatusPill status={rev.status} />
@@ -868,12 +986,14 @@ export default function DocumentDetailPage() {
         </div>
 
         <div className="dp-glass rounded-2xl p-5">
-          <h2 className="mb-3.5 text-sm font-bold text-[#142B46] dark:text-white">
-            บันทึกการดำเนินงาน (Workflow Timeline)
+          <h2 className="mb-3.5 text-sm font-bold text-[var(--dp-text-primary)]">
+            {t('บันทึกการดำเนินงาน (Workflow Timeline)', 'Workflow Timeline')}
           </h2>
 
           {detail.workflowLogs.length === 0 ? (
-            <p className="text-xs text-[#5C738D] dark:text-[#9DB2C7]">ยังไม่มีประวัติการดำเนินงาน</p>
+            <p className="text-xs text-[var(--dp-text-muted)]">
+              {t('ยังไม่มีประวัติการดำเนินงาน', 'No workflow history recorded yet')}
+            </p>
           ) : (
             <ul className="space-y-2.5">
               {detail.workflowLogs.map((log) => (
@@ -882,21 +1002,27 @@ export default function DocumentDetailPage() {
                   className="dp-glass-subtle rounded-2xl px-3.5 py-2.5 text-xs"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-bold text-[#142B46] dark:text-white">
-                      {log.actionLabelTh}
+                    <span className="font-bold text-[var(--dp-text-primary)]">
+                      {locale === 'en'
+                        ? getWorkflowActionLabel(log.action, 'en')
+                        : log.actionLabelTh}
                     </span>
-                    <span className="dp-tabular text-xs text-[#5C738D] dark:text-[#9DB2C7]">
+                    <span className="dp-tabular text-xs text-[var(--dp-text-muted)]">
                       {log.createdAtTh}
                     </span>
                   </div>
-                  <p className="mt-0.5 text-xs text-[#39516E] dark:text-[#E8EDF2]">
-                    โดย {log.actorName} ·{' '}
-                    {log.fromStatusLabelTh ? `${log.fromStatusLabelTh} → ` : ''}
-                    {log.toStatusLabelTh}
+                  <p className="mt-0.5 text-xs text-[var(--dp-text-secondary)]">
+                    {t(`โดย ${log.actorName}`, `By ${log.actorName}`)} ·{' '}
+                    {log.fromStatus
+                      ? `${locale === 'en' ? getStatusLabel(log.fromStatus, 'en') : (log.fromStatusLabelTh ?? log.fromStatus)} → `
+                      : ''}
+                    {locale === 'en'
+                      ? getStatusLabel(log.toStatus, 'en')
+                      : log.toStatusLabelTh}
                   </p>
                   {log.comment && (
-                    <p className="mt-1 text-xs text-[#5C738D] dark:text-[#9DB2C7]">
-                      หมายเหตุ: {log.comment}
+                    <p className="mt-1 text-xs text-[var(--dp-text-muted)]">
+                      {t(`หมายเหตุ: ${log.comment}`, `Note: ${log.comment}`)}
                     </p>
                   )}
                 </li>
@@ -920,42 +1046,45 @@ export default function DocumentDetailPage() {
             className="dp-glass-elevated w-full max-w-lg rounded-2xl p-6"
           >
             <div className="flex items-center justify-between border-b border-[var(--dp-glass-border)] pb-3">
-              <h3 className="text-base font-bold text-[#142B46] dark:text-white">
-                {modalMode === 'REJECT' && 'ตีกลับ / ไม่อนุมัติเอกสาร'}
-                {modalMode === 'MANUAL_CANCEL' && 'ยกเลิกเอกสารควบคุม'}
-                {modalMode === 'PUBLISH_ACTIVE' && 'บันทึกประกาศใช้เอกสาร (ACTIVE)'}
-                {modalMode === 'CONFIRM_NO_CHANGE' && 'ยืนยันคงใช้เอกสารต่อ'}
+              <h3 className="text-base font-bold text-[var(--dp-text-primary)]">
+                {modalMode === 'REJECT' && t('ตีกลับ / ไม่อนุมัติเอกสาร', 'Reject / Return Document')}
+                {modalMode === 'MANUAL_CANCEL' && t('ยกเลิกเอกสารควบคุม', 'Cancel Controlled Document')}
+                {modalMode === 'PUBLISH_ACTIVE' && t('บันทึกประกาศใช้เอกสาร (ACTIVE)', 'Publish Document (ACTIVE)')}
+                {modalMode === 'CONFIRM_NO_CHANGE' && t('ยืนยันคงใช้เอกสารต่อ', 'Confirm Continued Use')}
               </h3>
               <button
                 type="button"
                 onClick={() => setModalMode(null)}
-                aria-label="ปิดหน้าต่าง"
-                className="rounded-xl p-1 text-[#5C738D] hover:bg-[#142B46]/5 dark:text-[#9DB2C7]"
+                aria-label={t('ปิดหน้าต่าง', 'Close dialog')}
+                className="rounded-xl p-1 text-[var(--dp-text-muted)] hover:bg-[var(--dp-glass-subtle)]"
               >
-                <X className="h-5 w-5" />
+                <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
 
             <form onSubmit={handleModalSubmit} className="mt-4 space-y-4">
               {modalError && (
-                <div className="rounded-2xl border border-[#C32B83]/40 bg-[#F7B7D4]/20 px-3.5 py-2.5 text-xs font-semibold text-[#C32B83] dark:text-[#F7B7D4]">
+                <div className="rounded-2xl border border-[var(--dp-danger-border)] bg-[var(--dp-danger-bg)] px-3.5 py-2.5 text-xs font-semibold text-[var(--dp-danger)]">
                   {modalError}
                 </div>
               )}
 
               {modalMode === 'PUBLISH_ACTIVE' && (
                 <>
-                  <p className="text-xs text-[#5C738D] dark:text-[#9DB2C7]">
-                    เมื่อประกาศใช้ฉบับนี้ ระบบจะยกเลิกฉบับที่ใช้งานอยู่ก่อนหน้าและปิดสถานะสำเนาของฉบับเดิมให้อัตโนมัติ
+                  <p className="text-xs text-[var(--dp-text-muted)]">
+                    {t(
+                      'เมื่อประกาศใช้ฉบับนี้ ระบบจะยกเลิกฉบับที่ใช้งานอยู่ก่อนหน้าและปิดสถานะสำเนาของฉบับเดิมให้อัตโนมัติ',
+                      'Publishing this revision will automatically obsolete the previous active revision and deactivate its copies.'
+                    )}
                   </p>
                   <BuddhistDateInput
-                    label="วันประกาศใช้ / วันเริ่มมีผล"
+                    label={t('วันประกาศใช้ / วันเริ่มมีผล', 'Effective Date')}
                     valueIso={modalEffectiveDate}
                     onChangeIso={setModalEffectiveDate}
                     required
                   />
                   <BuddhistDateInput
-                    label="กำหนดวันที่ทบทวนครั้งถัดไป"
+                    label={t('กำหนดวันที่ทบทวนครั้งถัดไป', 'Next Review Date')}
                     valueIso={modalNextReviewDate}
                     onChangeIso={setModalNextReviewDate}
                     required
@@ -965,7 +1094,7 @@ export default function DocumentDetailPage() {
 
               {modalMode === 'CONFIRM_NO_CHANGE' && (
                 <BuddhistDateInput
-                  label="กำหนดวันที่ทบทวนครั้งถัดไป"
+                  label={t('กำหนดวันที่ทบทวนครั้งถัดไป', 'Next Review Date')}
                   valueIso={modalNextReviewDate}
                   onChangeIso={setModalNextReviewDate}
                   required
@@ -973,16 +1102,19 @@ export default function DocumentDetailPage() {
               )}
 
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-[#142B46] dark:text-[#E8EDF2]">
+                <label className="mb-1.5 block text-xs font-semibold text-[var(--dp-text-primary)]">
                   {modalMode === 'REJECT' || modalMode === 'MANUAL_CANCEL'
-                    ? 'เหตุผลประกอบ (จำเป็น)'
-                    : 'หมายเหตุ (ถ้ามี)'}
+                    ? t('เหตุผลประกอบ (จำเป็น)', 'Reason (Required)')
+                    : t('หมายเหตุ (ถ้ามี)', 'Notes (Optional)')}
                 </label>
                 <textarea
                   rows={3}
                   value={modalComment}
                   onChange={(e) => setModalComment(e.target.value)}
-                  placeholder="ระบุเหตุผลหรือรายละเอียดเพิ่มเติม..."
+                  placeholder={t(
+                    'ระบุเหตุผลหรือรายละเอียดเพิ่มเติม...',
+                    'Enter reason or additional details...'
+                  )}
                   className="dp-input w-full rounded-2xl px-3.5 py-2.5 text-sm"
                 />
               </div>
@@ -991,16 +1123,18 @@ export default function DocumentDetailPage() {
                 <button
                   type="button"
                   onClick={() => setModalMode(null)}
-                  className="dp-glass-subtle rounded-xl px-4 py-2 text-xs font-semibold text-[#142B46] dark:text-white"
+                  className="dp-glass-subtle rounded-xl px-4 py-2 text-xs font-semibold text-[var(--dp-text-primary)]"
                 >
-                  ยกเลิก
+                  {t('ยกเลิก', 'Cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={busyAction !== null}
                   className="dp-btn-primary rounded-xl px-4 py-2 text-xs font-semibold"
                 >
-                  {busyAction ? 'กำลังบันทึก...' : 'ยืนยันดำเนินการ'}
+                  {busyAction
+                    ? t('กำลังบันทึก...', 'Saving...')
+                    : t('ยืนยันดำเนินการ', 'Confirm')}
                 </button>
               </div>
             </form>

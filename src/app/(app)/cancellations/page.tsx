@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArchiveX, Lock, Search, ShieldAlert, Trash2, X } from 'lucide-react';
 import { useCurrentUser } from '@/components/AppShell';
+import { useLanguage } from '@/components/LanguageProvider';
 import { StatusPill } from '@/components/StatusPill';
 import { useToast } from '@/components/ToastProvider';
 import {
@@ -24,6 +25,7 @@ import type { PublicDocumentRevision } from '@/lib/workflow';
 
 export default function CancellationsPage() {
   const { hasPerm } = useCurrentUser();
+  const { t } = useLanguage();
   const { showToast } = useToast();
 
   const canView = hasPerm('documents:view_non_active');
@@ -68,7 +70,10 @@ export default function CancellationsPage() {
       ]);
       const docsData = await docsRes.json().catch(() => null);
       if (!docsRes.ok || !docsData) {
-        setErrorMsg(docsData?.error ?? 'ไม่สามารถโหลดรายการเอกสารยกเลิกและทำลายได้');
+        setErrorMsg(
+          docsData?.error ??
+            t('ไม่สามารถโหลดรายการเอกสารยกเลิกและทำลายได้', 'Unable to load cancelled & destroyed documents')
+        );
         setItems([]);
       } else {
         setItems(Array.isArray(docsData.items) ? docsData.items : []);
@@ -83,12 +88,17 @@ export default function CancellationsPage() {
         }
       }
     } catch {
-      setErrorMsg('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อโหลดข้อมูลการยกเลิกและทำลายได้');
+      setErrorMsg(
+        t(
+          'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อโหลดข้อมูลการยกเลิกและทำลายได้',
+          'Unable to connect to the server to load retention data'
+        )
+      );
       setItems([]);
     } finally {
       setLoading(false);
     }
-  }, [canView, tab, page, pageSize, q]);
+  }, [canView, tab, page, pageSize, q, t]);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -141,11 +151,11 @@ export default function CancellationsPage() {
       );
       const data = await res.json().catch(() => null);
       if (!res.ok) {
-        setModalError(data?.error ?? 'ไม่สามารถบันทึกการทำลายเอกสารได้');
+        setModalError(data?.error ?? t('ไม่สามารถบันทึกการทำลายเอกสารได้', 'Failed to record destruction'));
         return;
       }
       showToast({
-        title: 'บันทึกทำลายเอกสาร (DESTROYED) สำเร็จ',
+        title: t('บันทึกทำลายเอกสาร (DESTROYED) สำเร็จ', 'Document marked DESTROYED'),
         description: `${destroyTarget.docNumber} Rev ${destroyTarget.revisionNo}`,
         variant: 'success',
       });
@@ -153,7 +163,12 @@ export default function CancellationsPage() {
       setDestroyNotes('');
       await loadData();
     } catch {
-      setModalError('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อดำเนินการทำลายเอกสารได้');
+      setModalError(
+        t(
+          'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อดำเนินการทำลายเอกสารได้',
+          'Unable to connect to the server to confirm destruction'
+        )
+      );
     } finally {
       setDestroying(false);
     }
@@ -162,16 +177,16 @@ export default function CancellationsPage() {
   return (
     <div className="space-y-5">
       <section className="dp-glass flex flex-col justify-between gap-4 rounded-2xl p-5 sm:flex-row sm:items-center sm:p-6">
-        <div>
-          <p className="text-xs font-semibold text-[#0B8E8E] dark:text-[#28C8C8]">
-            Retention Gate · CANCELLED → DESTROYED
-          </p>
-          <h1 className="mt-1 flex items-center gap-2 text-xl font-bold text-[#142B46] sm:text-2xl dark:text-white">
-            <ArchiveX className="h-6 w-6 text-[#C32B83]" />
-            <span>บันทึกยกเลิกและทำลายเอกสาร</span>
+        <div className="min-w-0">
+          <h1 className="flex items-center gap-2 text-xl font-bold text-[var(--dp-text-primary)] sm:text-2xl">
+            <ArchiveX className="h-6 w-6 shrink-0 text-[var(--dp-danger)]" aria-hidden="true" />
+            <span>{t('บันทึกยกเลิกและทำลายเอกสาร', 'Cancellations & Retention Destruction')}</span>
           </h1>
-          <p className="mt-1 text-xs text-[#5C738D] dark:text-[#9DB2C7]">
-            แสดงเอกสารที่ยกเลิกแล้วพร้อมนับถอยหลังอายุการเก็บรักษาตามประเภทเอกสาร และล็อกคำสั่งทำลายจนกว่าจะครบกำหนด
+          <p className="mt-1 text-xs text-[var(--dp-text-muted)]">
+            {t(
+              'แสดงเอกสารที่ยกเลิกแล้วพร้อมนับถอยหลังอายุการเก็บรักษาตามประเภทเอกสาร และล็อกคำสั่งทำลายจนกว่าจะครบกำหนด',
+              'Cancelled documents with retention countdown by type. Destruction remains locked until retention period expires.'
+            )}
           </p>
         </div>
 
@@ -186,11 +201,15 @@ export default function CancellationsPage() {
               }}
               className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                 tab === key
-                  ? 'border-[#12A6A0] bg-[#12A6A0]/15 text-[#0B8E8E] dark:text-[#28C8C8]'
-                  : 'border-[var(--dp-glass-border)] bg-[var(--dp-glass-subtle)] text-[#39516E] dark:text-[#E8EDF2]'
+                  ? 'border-[var(--dp-accent)] bg-[var(--dp-accent-soft)] text-[var(--dp-accent-strong)]'
+                  : 'border-[var(--dp-glass-border)] bg-[var(--dp-glass-subtle)] text-[var(--dp-text-secondary)]'
               }`}
             >
-              {key === 'ALL' ? 'ทั้งหมด' : key === 'CANCELLED' ? 'รอครบกำหนดทำลาย' : 'ทำลายแล้ว'}
+              {key === 'ALL'
+                ? t('ทั้งหมด', 'All')
+                : key === 'CANCELLED'
+                  ? t('รอครบกำหนดทำลาย', 'Awaiting Retention')
+                  : t('ทำลายแล้ว', 'Destroyed')}
             </button>
           ))}
         </div>
@@ -199,7 +218,10 @@ export default function CancellationsPage() {
       <section className="dp-glass overflow-hidden rounded-2xl">
         <div className="border-b border-[var(--dp-glass-border)] p-4 sm:px-5">
           <div className="relative w-full max-w-sm">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5C738D]" />
+            <Search
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--dp-text-muted)]"
+              aria-hidden="true"
+            />
             <input
               type="text"
               value={q}
@@ -207,8 +229,11 @@ export default function CancellationsPage() {
                 setQ(e.target.value);
                 setPage(1);
               }}
-              aria-label="ค้นหาเอกสารยกเลิกและทำลาย"
-              placeholder="ค้นหาเลขที่เอกสาร, ชื่อเอกสาร, หมวดหมู่..."
+              aria-label={t('ค้นหาเอกสารยกเลิกและทำลาย', 'Search cancelled and destroyed documents')}
+              placeholder={t(
+                'ค้นหาเลขที่เอกสาร, ชื่อเอกสาร, หมวดหมู่...',
+                'Search doc no., title, category...'
+              )}
               className="dp-input w-full rounded-2xl py-2 pl-10 pr-3.5 text-xs sm:text-sm"
             />
           </div>
@@ -219,8 +244,8 @@ export default function CancellationsPage() {
         ) : errorMsg ? (
           <ErrorRetryCard message={errorMsg} onRetry={loadData} />
         ) : items.length === 0 ? (
-          <div className="p-10 text-center text-xs text-[#5C738D] dark:text-[#9DB2C7]">
-            ไม่พบเอกสารในรายการยกเลิกหรือทำลาย
+          <div className="p-10 text-center text-xs text-[var(--dp-text-muted)]">
+            {t('ไม่พบเอกสารในรายการยกเลิกหรือทำลาย', 'No cancelled or destroyed documents found')}
           </div>
         ) : (
           <>
@@ -228,16 +253,16 @@ export default function CancellationsPage() {
               <table className="w-full min-w-[900px] border-collapse text-left text-xs sm:text-[13px]">
                 <thead>
                   <tr
-                    className="border-b border-[var(--dp-glass-border)] text-xs font-bold text-[#39516E] dark:text-[#E8EDF2]"
+                    className="border-b border-[var(--dp-glass-border)] text-xs font-bold text-[var(--dp-text-secondary)]"
                     style={{ backgroundColor: 'var(--dp-table-header)' }}
                   >
-                    <th className="px-4 py-3.5">เลขที่เอกสาร / Rev</th>
-                    <th className="px-4 py-3.5">ชื่อเอกสาร</th>
-                    <th className="px-4 py-3.5">ประเภท (อายุเก็บ)</th>
-                    <th className="px-4 py-3.5">วันที่ยกเลิก (พ.ศ.)</th>
-                    <th className="px-4 py-3.5">ครบกำหนดทำลาย</th>
-                    <th className="px-4 py-3.5">สถานะ</th>
-                    <th className="px-4 py-3.5 text-right">ดำเนินการ</th>
+                    <th className="px-4 py-3.5">{t('เลขที่เอกสาร / Rev', 'Doc No. / Rev')}</th>
+                    <th className="px-4 py-3.5">{t('ชื่อเอกสาร', 'Document Title')}</th>
+                    <th className="px-4 py-3.5">{t('ประเภท (อายุเก็บ)', 'Type (Retention)')}</th>
+                    <th className="px-4 py-3.5">{t('วันที่ยกเลิก (พ.ศ.)', 'Cancelled Date (B.E.)')}</th>
+                    <th className="px-4 py-3.5">{t('ครบกำหนดทำลาย', 'Destruction Eligibility')}</th>
+                    <th className="px-4 py-3.5">{t('สถานะ', 'Status')}</th>
+                    <th className="px-4 py-3.5 text-right">{t('ดำเนินการ', 'Action')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--dp-glass-border)]">
@@ -248,44 +273,50 @@ export default function CancellationsPage() {
                         <td className="px-4 py-3.5">
                           <Link
                             href={`/documents/${doc.id}`}
-                            className="dp-tabular inline-flex items-center gap-1.5 font-bold text-[#0B8E8E] hover:underline dark:text-[#28C8C8]"
+                            className="dp-tabular inline-flex items-center gap-1.5 font-bold text-[var(--dp-accent-strong)] hover:underline"
                           >
                             <span>{doc.docNumber}</span>
-                            <span className="text-xs font-semibold text-[#5C738D] dark:text-[#9DB2C7]">
+                            <span className="text-xs font-semibold text-[var(--dp-text-muted)]">
                               Rev {doc.revisionNo}
                             </span>
                           </Link>
                         </td>
-                        <td className="max-w-xs px-4 py-3.5 font-medium text-[#142B46] dark:text-white">
+                        <td className="max-w-xs px-4 py-3.5 font-medium text-[var(--dp-text-primary)]">
                           {doc.title}
                         </td>
-                        <td className="dp-tabular px-4 py-3.5 text-[#39516E] dark:text-[#E8EDF2]">
-                          {doc.docType} ({retention.years} ปี)
+                        <td className="dp-tabular px-4 py-3.5 text-[var(--dp-text-secondary)]">
+                          {doc.docType} ({t(`${retention.years} ปี`, `${retention.years} yr`)})
                         </td>
-                        <td className="dp-tabular px-4 py-3.5 text-[#5C738D] dark:text-[#9DB2C7]">
+                        <td className="dp-tabular px-4 py-3.5 text-[var(--dp-text-muted)]">
                           {doc.cancelledAtTh || '—'}
                         </td>
                         <td className="px-4 py-3.5">
                           {doc.status === 'DESTROYED' ? (
-                            <span className="dp-tabular text-xs font-semibold text-[#5C738D] dark:text-[#9DB2C7]">
-                              ทำลายเมื่อ {doc.destroyedAtTh}
+                            <span className="dp-tabular text-xs font-semibold text-[var(--dp-text-muted)]">
+                              {t(`ทำลายเมื่อ ${doc.destroyedAtTh}`, `Destroyed ${doc.destroyedAtTh}`)}
                             </span>
                           ) : (
                             <div>
-                              <div className="dp-tabular font-bold text-[#142B46] dark:text-white">
-                                ครบกำหนดทำลายวันที่ {retention.eligibleDateTh}
+                              <div className="dp-tabular font-bold text-[var(--dp-text-primary)]">
+                                {t(
+                                  `ครบกำหนดทำลายวันที่ ${retention.eligibleDateTh}`,
+                                  `Eligible on ${retention.eligibleDateTh}`
+                                )}
                               </div>
                               {retention.daysRemaining !== null && (
                                 <span
                                   className={`dp-tabular text-xs font-semibold ${
                                     retention.isEligible
-                                      ? 'text-[#0B8E8E] dark:text-[#28C8C8]'
-                                      : 'text-[#C32B83] dark:text-[#F7B7D4]'
+                                      ? 'text-[var(--dp-accent-strong)]'
+                                      : 'text-[var(--dp-danger)]'
                                   }`}
                                 >
                                   {retention.isEligible
-                                    ? 'ครบกำหนดทำลายแล้ว'
-                                    : `เหลือระยะเวลาเก็บรักษาอีก ${retention.daysRemaining} วัน`}
+                                    ? t('ครบกำหนดทำลายแล้ว', 'Retention period completed')
+                                    : t(
+                                        `เหลือระยะเวลาเก็บรักษาอีก ${retention.daysRemaining} วัน`,
+                                        `${retention.daysRemaining} day(s) remaining`
+                                      )}
                                 </span>
                               )}
                             </div>
@@ -306,23 +337,23 @@ export default function CancellationsPage() {
                               }}
                               className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
                                 retention.isEligible
-                                  ? 'border border-[#C32B83]/50 bg-[#C32B83] text-white hover:brightness-105'
-                                  : 'cursor-not-allowed border border-[var(--dp-glass-border)] bg-[var(--dp-glass-subtle)] text-[#5C738D] opacity-60 dark:text-[#9DB2C7]'
+                                  ? 'border border-[var(--dp-danger)] bg-[var(--dp-danger)] text-white hover:brightness-105'
+                                  : 'cursor-not-allowed border border-[var(--dp-glass-border)] bg-[var(--dp-glass-subtle)] text-[var(--dp-text-muted)] opacity-60'
                               }`}
                             >
                               {retention.isEligible ? (
-                                <Trash2 className="h-3.5 w-3.5" />
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                               ) : (
-                                <Lock className="h-3.5 w-3.5" />
+                                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                               )}
-                              <span>บันทึกทำลาย (DESTROYED)</span>
+                              <span>{t('บันทึกทำลาย (DESTROYED)', 'Destroy (DESTROYED)')}</span>
                             </button>
                           ) : (
                             <Link
                               href={`/documents/${doc.id}`}
-                              className="dp-glass-subtle rounded-xl px-3 py-1.5 text-xs font-semibold text-[#142B46] dark:text-white"
+                              className="dp-glass-subtle rounded-xl px-3 py-1.5 text-xs font-semibold text-[var(--dp-text-primary)]"
                             >
-                              ดูหลักฐาน
+                              {t('ดูหลักฐาน', 'View Evidence')}
                             </Link>
                           )}
                         </td>
@@ -356,48 +387,53 @@ export default function CancellationsPage() {
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="ยืนยันการบันทึกทำลายเอกสาร"
+            aria-label={t('ยืนยันการบันทึกทำลายเอกสาร', 'Confirm document destruction')}
             onClick={(e) => e.stopPropagation()}
             className="dp-glass-elevated w-full max-w-lg rounded-2xl p-6"
           >
             <div className="flex items-start justify-between gap-3 border-b border-[var(--dp-glass-border)] pb-3">
               <div className="flex items-center gap-2.5">
-                <ShieldAlert className="h-5 w-5 shrink-0 text-[#C32B83]" />
-                <h2 className="text-base font-bold text-[#142B46] dark:text-white">
-                  ยืนยันการทำลายเอกสาร (DESTROYED)
+                <ShieldAlert className="h-5 w-5 shrink-0 text-[var(--dp-danger)]" aria-hidden="true" />
+                <h2 className="text-base font-bold text-[var(--dp-text-primary)]">
+                  {t('ยืนยันการทำลายเอกสาร (DESTROYED)', 'Confirm Destruction (DESTROYED)')}
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={() => setDestroyTarget(null)}
-                aria-label="ปิดหน้าต่าง"
-                className="rounded-xl p-1 text-[#5C738D]"
+                aria-label={t('ปิดหน้าต่าง', 'Close dialog')}
+                className="rounded-xl p-1 text-[var(--dp-text-muted)]"
               >
-                <X className="h-5 w-5" />
+                <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
 
             <form onSubmit={handleConfirmDestroy} className="mt-4 space-y-4">
-              <div className="rounded-2xl border border-[#C32B83]/45 bg-[#F7B7D4]/20 p-3.5 text-xs leading-relaxed text-[#C32B83] dark:text-[#F7B7D4]">
-                คำเตือน: การบันทึกทำลายเอกสารจะลบไฟล์ต้นฉบับที่เข้ารหัสบนดิสก์อย่างถาวร และไม่สามารถกู้คืนไฟล์ได้
-                (ข้อมูลทะเบียนเอกสาร ค่าแฮช SHA-256 และประวัติการตรวจสอบยังคงเก็บรักษาไว้ตลอดไป)
+              <div className="rounded-2xl border border-[var(--dp-danger-border)] bg-[var(--dp-danger-bg)] p-3.5 text-xs leading-relaxed text-[var(--dp-danger)]">
+                {t(
+                  'คำเตือน: การบันทึกทำลายเอกสารจะลบไฟล์ต้นฉบับที่เข้ารหัสบนดิสก์อย่างถาวร และไม่สามารถกู้คืนไฟล์ได้ (ข้อมูลทะเบียนเอกสาร ค่าแฮช SHA-256 และประวัติการตรวจสอบยังคงเก็บรักษาไว้ตลอดไป)',
+                  'Warning: Recording destruction permanently deletes the encrypted source file from disk and cannot be undone (registry metadata, SHA-256 hash, and audit history remain preserved).'
+                )}
               </div>
 
               {modalError && (
-                <div className="rounded-2xl border border-[#C32B83]/40 bg-[#F7B7D4]/25 px-3.5 py-2.5 text-xs font-semibold text-[#C32B83]">
+                <div className="rounded-2xl border border-[var(--dp-danger-border)] bg-[var(--dp-danger-bg)] px-3.5 py-2.5 text-xs font-semibold text-[var(--dp-danger)]">
                   {modalError}
                 </div>
               )}
 
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-[#142B46] dark:text-[#E8EDF2]">
-                  หมายเหตุหรือวิธีการทำลาย (ถ้ามี)
+                <label className="mb-1.5 block text-xs font-semibold text-[var(--dp-text-primary)]">
+                  {t('หมายเหตุหรือวิธีการทำลาย (ถ้ามี)', 'Destruction Notes / Method (Optional)')}
                 </label>
                 <textarea
                   rows={3}
                   value={destroyNotes}
                   onChange={(e) => setDestroyNotes(e.target.value)}
-                  placeholder="เช่น ครบอายุการเก็บรักษาตามนโยบายคุณภาพ อนุมัติทำลายแล้ว"
+                  placeholder={t(
+                    'เช่น ครบอายุการเก็บรักษาตามนโยบายคุณภาพ อนุมัติทำลายแล้ว',
+                    'e.g. Retention period completed per quality policy, approved for destruction'
+                  )}
                   className="dp-input w-full rounded-2xl px-3.5 py-2 text-sm"
                 />
               </div>
@@ -406,16 +442,18 @@ export default function CancellationsPage() {
                 <button
                   type="button"
                   onClick={() => setDestroyTarget(null)}
-                  className="dp-glass-subtle rounded-xl px-4 py-2 text-xs font-semibold text-[#142B46] dark:text-white"
+                  className="dp-glass-subtle rounded-xl px-4 py-2 text-xs font-semibold text-[var(--dp-text-primary)]"
                 >
-                  ยกเลิก
+                  {t('ยกเลิก', 'Cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={destroying}
-                  className="rounded-xl bg-[#C32B83] px-4 py-2 text-xs font-semibold text-white transition hover:brightness-105 disabled:opacity-60"
+                  className="rounded-xl bg-[var(--dp-danger)] px-4 py-2 text-xs font-semibold text-white transition hover:brightness-105 disabled:opacity-60"
                 >
-                  {destroying ? 'กำลังทำลายไฟล์...' : 'ยืนยันลบไฟล์และบันทึกทำลาย'}
+                  {destroying
+                    ? t('กำลังทำลายไฟล์...', 'Destroying file...')
+                    : t('ยืนยันลบไฟล์และบันทึกทำลาย', 'Confirm Delete & Destroy')}
                 </button>
               </div>
             </form>

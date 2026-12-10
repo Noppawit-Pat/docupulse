@@ -10,6 +10,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { useCurrentUser } from '@/components/AppShell';
+import { useLanguage } from '@/components/LanguageProvider';
 import { useToast } from '@/components/ToastProvider';
 import {
   AccessDeniedCard,
@@ -23,9 +24,11 @@ import {
   DOC_TYPE_LABELS,
   type DocType,
 } from '@/lib/domain';
+import { getDocTypeLabel } from '@/lib/i18n';
 
 export default function SettingsPage() {
   const { hasPerm } = useCurrentUser();
+  const { locale, t } = useLanguage();
   const { showToast } = useToast();
 
   const canManageSettings = hasPerm('settings:manage');
@@ -67,7 +70,9 @@ export default function SettingsPage() {
       const res = await fetch('/api/settings', { cache: 'no-store' });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.settings) {
-        setErrorMsg(data?.error ?? 'ไม่สามารถโหลดการตั้งค่าระบบได้');
+        setErrorMsg(
+          data?.error ?? t('ไม่สามารถโหลดการตั้งค่าระบบได้', 'Unable to load system settings')
+        );
       } else {
         const s = data.settings;
         setMaxUploadSizeMb(String(s.maxUploadSizeMb));
@@ -75,18 +80,25 @@ export default function SettingsPage() {
           Array.isArray(s.reviewReminderDays) ? s.reviewReminderDays.join(', ') : '30, 7, 1'
         );
         const nextRet = {} as Record<DocType, string>;
-        for (const t of DOC_TYPES) {
-          nextRet[t] = String(s.retentionYears?.[t] ?? DEFAULT_APP_SETTINGS.retentionYears[t]);
+        for (const docTypeCode of DOC_TYPES) {
+          nextRet[docTypeCode] = String(
+            s.retentionYears?.[docTypeCode] ?? DEFAULT_APP_SETTINGS.retentionYears[docTypeCode]
+          );
         }
         setRetentionYears(nextRet);
         setUpdatedAtTh(s.updatedAtTh ?? null);
       }
     } catch {
-      setErrorMsg('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อโหลดการตั้งค่าได้');
+      setErrorMsg(
+        t(
+          'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อโหลดการตั้งค่าได้',
+          'Unable to connect to the server to load settings'
+        )
+      );
     } finally {
       setLoading(false);
     }
-  }, [canManageSettings]);
+  }, [canManageSettings, t]);
 
   useEffect(() => {
     void loadSettings();
@@ -107,16 +119,19 @@ export default function SettingsPage() {
 
     if (parsedReminderDays.length === 0) {
       showToast({
-        title: 'วันแจ้งเตือนไม่ถูกต้อง',
-        description: 'กรุณาระบุตัวเลขจำนวนวัน 1–365 คั่นด้วยเครื่องหมายจุลภาค เช่น 30, 7, 1',
+        title: t('วันแจ้งเตือนไม่ถูกต้อง', 'Invalid reminder days'),
+        description: t(
+          'กรุณาระบุตัวเลขจำนวนวัน 1–365 คั่นด้วยเครื่องหมายจุลภาค เช่น 30, 7, 1',
+          'Enter numbers between 1 and 365 separated by commas, e.g. 30, 7, 1'
+        ),
         variant: 'warning',
       });
       return;
     }
 
     const retentionPayload = {} as Record<DocType, number>;
-    for (const t of DOC_TYPES) {
-      retentionPayload[t] = Number(retentionYears[t]);
+    for (const docTypeCode of DOC_TYPES) {
+      retentionPayload[docTypeCode] = Number(retentionYears[docTypeCode]);
     }
 
     setSaving(true);
@@ -133,21 +148,21 @@ export default function SettingsPage() {
       const data = await res.json().catch(() => null);
       if (!res.ok) {
         showToast({
-          title: 'บันทึกการตั้งค่าไม่สำเร็จ',
-          description: data?.error ?? 'กรุณาตรวจสอบข้อมูลที่กรอก',
+          title: t('บันทึกการตั้งค่าไม่สำเร็จ', 'Failed to save settings'),
+          description: data?.error ?? t('กรุณาตรวจสอบข้อมูลที่กรอก', 'Please check your inputs'),
           variant: 'error',
         });
         return;
       }
       setUpdatedAtTh(data?.settings?.updatedAtTh ?? null);
       showToast({
-        title: 'บันทึกการตั้งค่าระบบสำเร็จ',
+        title: t('บันทึกการตั้งค่าระบบสำเร็จ', 'System settings saved'),
         variant: 'success',
       });
     } catch {
       showToast({
-        title: 'เชื่อมต่อไม่สำเร็จ',
-        description: 'ไม่สามารถบันทึกการตั้งค่าได้',
+        title: t('เชื่อมต่อไม่สำเร็จ', 'Connection error'),
+        description: t('ไม่สามารถบันทึกการตั้งค่าได้', 'Unable to save system settings'),
         variant: 'error',
       });
     } finally {
@@ -163,8 +178,8 @@ export default function SettingsPage() {
       if (!res.ok) {
         const err = await res.json().catch(() => null);
         showToast({
-          title: 'สำรองข้อมูลไม่สำเร็จ',
-          description: err?.error ?? 'กรุณาลองใหม่อีกครั้ง',
+          title: t('สำรองข้อมูลไม่สำเร็จ', 'Backup export failed'),
+          description: err?.error ?? t('กรุณาลองใหม่อีกครั้ง', 'Please try again'),
           variant: 'error',
         });
         return;
@@ -177,14 +192,14 @@ export default function SettingsPage() {
       triggerBlobDownload(blob, filename);
       setLastBackupInfo({ filename, sha256 });
       showToast({
-        title: 'สำรองข้อมูลระบบ (.zip) สำเร็จ',
+        title: t('สำรองข้อมูลระบบ (.zip) สำเร็จ', 'System backup (.zip) exported'),
         description: filename,
         variant: 'success',
       });
     } catch {
       showToast({
-        title: 'เชื่อมต่อไม่สำเร็จ',
-        description: 'ไม่สามารถสร้างไฟล์สำรองข้อมูลได้',
+        title: t('เชื่อมต่อไม่สำเร็จ', 'Connection error'),
+        description: t('ไม่สามารถสร้างไฟล์สำรองข้อมูลได้', 'Unable to generate backup archive'),
         variant: 'error',
       });
     } finally {
@@ -195,15 +210,15 @@ export default function SettingsPage() {
   return (
     <div className="space-y-5">
       <section className="dp-glass rounded-2xl p-5 sm:p-6">
-        <p className="text-xs font-semibold text-[#0B8E8E] dark:text-[#28C8C8]">
-          System Settings, Atomic Backup & Quick Manual
-        </p>
-        <h1 className="mt-1 flex items-center gap-2 text-xl font-bold text-[#142B46] sm:text-2xl dark:text-white">
-          <Settings className="h-6 w-6 text-[#12A6A0]" />
-          <span>ตั้งค่าระบบและสำรองข้อมูล</span>
+        <h1 className="flex items-center gap-2 text-xl font-bold text-[var(--dp-text-primary)] sm:text-2xl">
+          <Settings className="h-6 w-6 shrink-0 text-[var(--dp-accent)]" aria-hidden="true" />
+          <span>{t('ตั้งค่าระบบและสำรองข้อมูล', 'System Settings & Backup')}</span>
         </h1>
-        <p className="mt-1 text-xs text-[#5C738D] dark:text-[#9DB2C7]">
-          ปรับแต่งขนาดไฟล์อัปโหลดสูงสุด วันแจ้งเตือนทบทวน อายุการเก็บรักษาเอกสาร และดาวน์โหลดไฟล์สำรองฐานข้อมูล
+        <p className="mt-1 text-xs text-[var(--dp-text-muted)]">
+          {t(
+            'ปรับแต่งขนาดไฟล์อัปโหลดสูงสุด วันแจ้งเตือนทบทวน อายุการเก็บรักษาเอกสาร และดาวน์โหลดไฟล์สำรองฐานข้อมูล',
+            'Configure max upload limits, periodic review alerts, retention years, and atomic encrypted backups.'
+          )}
         </p>
       </section>
 
@@ -216,12 +231,12 @@ export default function SettingsPage() {
           ) : (
             <form onSubmit={handleSaveSettings} className="space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-bold text-[#142B46] dark:text-white">
-                  พารามิเตอร์ควบคุมเอกสาร
+                <h2 className="text-sm font-bold text-[var(--dp-text-primary)]">
+                  {t('พารามิเตอร์ควบคุมเอกสาร', 'Document Control Parameters')}
                 </h2>
                 {updatedAtTh && (
-                  <span className="dp-tabular text-xs text-[#5C738D] dark:text-[#9DB2C7]">
-                    แก้ไขล่าสุด: {updatedAtTh}
+                  <span className="dp-tabular text-xs text-[var(--dp-text-muted)]">
+                    {t(`แก้ไขล่าสุด: ${updatedAtTh}`, `Last updated: ${updatedAtTh}`)}
                   </span>
                 )}
               </div>
@@ -230,9 +245,9 @@ export default function SettingsPage() {
                 <div>
                   <label
                     htmlFor="setting-max-mb"
-                    className="mb-1.5 block text-xs font-semibold text-[#142B46] dark:text-[#E8EDF2]"
+                    className="mb-1.5 block text-xs font-semibold text-[var(--dp-text-primary)]"
                   >
-                    ขนาดไฟล์อัปโหลดสูงสุด (MB, 1–500)
+                    {t('ขนาดไฟล์อัปโหลดสูงสุด (MB, 1–500)', 'Max Upload File Size (MB, 1–500)')}
                   </label>
                   <input
                     id="setting-max-mb"
@@ -248,24 +263,30 @@ export default function SettingsPage() {
                 <div>
                   <label
                     htmlFor="setting-reminder-days"
-                    className="mb-1.5 block text-xs font-semibold text-[#142B46] dark:text-[#E8EDF2]"
+                    className="mb-1.5 block text-xs font-semibold text-[var(--dp-text-primary)]"
                   >
-                    แจ้งเตือนล่วงหน้าก่อนครบกำหนดทบทวน (วัน คั่นด้วย ,)
+                    {t(
+                      'แจ้งเตือนล่วงหน้าก่อนครบกำหนดทบทวน (วัน คั่นด้วย ,)',
+                      'Advance Review Reminder Days (comma-separated)'
+                    )}
                   </label>
                   <input
                     id="setting-reminder-days"
                     type="text"
                     value={reminderDaysText}
                     onChange={(e) => setReminderDaysText(e.target.value)}
-                    placeholder="เช่น 30, 7, 1"
+                    placeholder={t('เช่น 30, 7, 1', 'e.g. 30, 7, 1')}
                     className="dp-input dp-tabular w-full rounded-2xl px-3.5 py-2.5 text-sm"
                   />
                 </div>
               </div>
 
               <div>
-                <h3 className="mb-2.5 text-xs font-bold text-[#142B46] dark:text-[#E8EDF2]">
-                  อายุการเก็บรักษาเอกสารหลังยกเลิก ก่อนอนุญาตให้ทำลาย (ปี)
+                <h3 className="mb-2.5 text-xs font-bold text-[var(--dp-text-primary)]">
+                  {t(
+                    'อายุการเก็บรักษาเอกสารหลังยกเลิก ก่อนอนุญาตให้ทำลาย (ปี)',
+                    'Post-Cancellation Retention Period Before Destruction (Years)'
+                  )}
                 </h3>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {DOC_TYPES.map((typeCode) => (
@@ -275,9 +296,9 @@ export default function SettingsPage() {
                     >
                       <label
                         htmlFor={`ret-${typeCode}`}
-                        className="text-xs font-semibold text-[#142B46] dark:text-white"
+                        className="text-xs font-semibold text-[var(--dp-text-primary)]"
                       >
-                        {DOC_TYPE_LABELS[typeCode].th}
+                        {getDocTypeLabel(typeCode, locale, DOC_TYPE_LABELS[typeCode].th)}
                       </label>
                       <input
                         id={`ret-${typeCode}`}
@@ -304,8 +325,8 @@ export default function SettingsPage() {
                   disabled={saving}
                   className="dp-btn-primary inline-flex items-center gap-1.5 rounded-2xl px-5 py-2.5 text-xs font-semibold"
                 >
-                  <Save className="h-4 w-4" />
-                  <span>{saving ? 'กำลังบันทึก...' : 'บันทึกการตั้งค่า'}</span>
+                  <Save className="h-4 w-4" aria-hidden="true" />
+                  <span>{saving ? t('กำลังบันทึก...', 'Saving...') : t('บันทึกการตั้งค่า', 'Save Settings')}</span>
                 </button>
               </div>
             </form>
@@ -317,12 +338,20 @@ export default function SettingsPage() {
         <section className="dp-glass rounded-2xl p-5 sm:p-6">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
             <div>
-              <h2 className="flex items-center gap-2 text-sm font-bold text-[#142B46] dark:text-white">
-                <ArchiveRestore className="h-5 w-5 text-[#12A6A0]" />
-                <span>สำรองข้อมูลระบบแบบสมบูรณ์ (SQLite Snapshot + ไฟล์เข้ารหัส)</span>
+              <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--dp-text-primary)]">
+                <ArchiveRestore className="h-5 w-5 text-[var(--dp-accent)]" aria-hidden="true" />
+                <span>
+                  {t(
+                    'สำรองข้อมูลระบบแบบสมบูรณ์ (SQLite Snapshot + ไฟล์เข้ารหัส)',
+                    'Atomic System Backup (SQLite Snapshot + Encrypted Files)'
+                  )}
+                </span>
               </h2>
-              <p className="mt-1 text-xs text-[#5C738D] dark:text-[#9DB2C7]">
-                สร้างไฟล์ `.zip` ด้วยคำสั่ง VACUUM INTO เพื่อความปลอดภัยของฐานข้อมูลขณะมีผู้ใช้งานพร้อมไฟล์เข้ารหัสทั้งหมด
+              <p className="mt-1 text-xs text-[var(--dp-text-muted)]">
+                {t(
+                  'สร้างไฟล์ `.zip` ด้วยคำสั่ง VACUUM INTO เพื่อความปลอดภัยของฐานข้อมูลขณะมีผู้ใช้งานพร้อมไฟล์เข้ารหัสทั้งหมด',
+                  'Generates a `.zip` archive using SQLite VACUUM INTO alongside all encrypted upload files.'
+                )}
               </p>
             </div>
 
@@ -332,26 +361,32 @@ export default function SettingsPage() {
               onClick={handleExportBackup}
               className="dp-btn-primary inline-flex shrink-0 items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-semibold"
             >
-              <Download className="h-4 w-4" />
-              <span>{backingUp ? 'กำลังสร้างไฟล์สำรอง...' : 'สำรองข้อมูลระบบ (.zip)'}</span>
+              <Download className="h-4 w-4" aria-hidden="true" />
+              <span>
+                {backingUp
+                  ? t('กำลังสร้างไฟล์สำรอง...', 'Creating backup...')
+                  : t('สำรองข้อมูลระบบ (.zip)', 'Export Backup (.zip)')}
+              </span>
             </button>
           </div>
 
-          <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-[#C32B83]/35 bg-[#F7B7D4]/15 p-3.5 text-xs text-[#C32B83] dark:text-[#F7B7D4]">
-            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+          <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-[var(--dp-danger-border)] bg-[var(--dp-danger-bg)] p-3.5 text-xs text-[var(--dp-danger)]">
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <span>
-              หมายเหตุด้านความปลอดภัย: ไฟล์สำรอง `.zip` ไม่ได้บรรจุกุญแจเข้ารหัส `FILE_ENCRYPTION_KEY`
-              กรุณาสำรองไฟล์ `.env` ไว้ในที่ปลอดภัยแยกต่างหากเพื่อใช้กู้คืนไฟล์เอกสาร
+              {t(
+                'หมายเหตุด้านความปลอดภัย: ไฟล์สำรอง `.zip` ไม่ได้บรรจุกุญแจเข้ารหัส `FILE_ENCRYPTION_KEY` กรุณาสำรองไฟล์ `.env` ไว้ในที่ปลอดภัยแยกต่างหากเพื่อใช้กู้คืนไฟล์เอกสาร',
+                'Security note: Backup `.zip` archives do not include `FILE_ENCRYPTION_KEY`. Keep your `.env` file backed up separately to decrypt restored files.'
+              )}
             </span>
           </div>
 
           {lastBackupInfo && (
             <div className="dp-glass-subtle mt-3 rounded-2xl px-4 py-2.5 text-xs">
-              <div className="font-semibold text-[#0B8E8E] dark:text-[#28C8C8]">
-                ดาวน์โหลดแล้ว: {lastBackupInfo.filename}
+              <div className="font-semibold text-[var(--dp-accent-strong)]">
+                {t(`ดาวน์โหลดแล้ว: ${lastBackupInfo.filename}`, `Downloaded: ${lastBackupInfo.filename}`)}
               </div>
               {lastBackupInfo.sha256 && (
-                <div className="dp-tabular mt-0.5 break-all font-mono text-xs text-[#5C738D] dark:text-[#9DB2C7]">
+                <div className="dp-tabular mt-0.5 break-all font-mono text-xs text-[var(--dp-text-muted)]">
                   SHA-256: {lastBackupInfo.sha256}
                 </div>
               )}
@@ -360,37 +395,60 @@ export default function SettingsPage() {
         </section>
       )}
 
-      {/* Built-in Thai Quick Manual */}
+      {/* Built-in Quick Manual */}
       <section className="dp-glass rounded-2xl p-5 sm:p-6">
-        <h2 className="flex items-center gap-2 text-sm font-bold text-[#142B46] dark:text-white">
-          <BookOpen className="h-5 w-5 text-[#2E6BC6]" />
-          <span>คู่มือการใช้งานย่อสำหรับผู้ดูแลระบบและผู้ใช้งาน</span>
+        <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--dp-text-primary)]">
+          <BookOpen className="h-5 w-5 text-[var(--dp-info)]" aria-hidden="true" />
+          <span>
+            {t(
+              'คู่มือการใช้งานย่อสำหรับผู้ดูแลระบบและผู้ใช้งาน',
+              'Quick Reference Manual for Admins & Staff'
+            )}
+          </span>
         </h2>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <div className="dp-glass-subtle rounded-2xl p-4 text-xs">
-            <h3 className="font-bold text-[#142B46] dark:text-white">1. วงจรชีวิตเอกสาร 9 สถานะ</h3>
-            <p className="mt-1 leading-relaxed text-[#5C738D] dark:text-[#9DB2C7]">
-              ฉบับร่าง (DRAFT) → รอทบทวน → ทบทวนแล้ว → รออนุมัติ → อนุมัติแล้ว → ใช้งาน (ACTIVE)
-              เมื่อประกาศใช้ฉบับใหม่ ระบบจะยกเลิกฉบับเดิมและสำเนาเดิมให้อัตโนมัติ
+            <h3 className="font-bold text-[var(--dp-text-primary)]">
+              {t('1. วงจรชีวิตเอกสาร 9 สถานะ', '1. 9-State Document Lifecycle')}
+            </h3>
+            <p className="mt-1 leading-relaxed text-[var(--dp-text-muted)]">
+              {t(
+                'ฉบับร่าง (DRAFT) → รอทบทวน → ทบทวนแล้ว → รออนุมัติ → อนุมัติแล้ว → ใช้งาน (ACTIVE) เมื่อประกาศใช้ฉบับใหม่ ระบบจะยกเลิกฉบับเดิมและสำเนาเดิมให้อัตโนมัติ',
+                'DRAFT → PENDING_REVIEW → REVIEWED → PENDING_APPROVED → APPROVED → ACTIVE. Publishing a new revision automatically obsoletes prior revisions and copies.'
+              )}
             </p>
           </div>
           <div className="dp-glass-subtle rounded-2xl p-4 text-xs">
-            <h3 className="font-bold text-[#142B46] dark:text-white">2. การทำลายเอกสารตามอายุเก็บ</h3>
-            <p className="mt-1 leading-relaxed text-[#5C738D] dark:text-[#9DB2C7]">
-              เอกสารที่ถูกยกเลิก (CANCELLED) จะปลดล็อกปุ่มบันทึกทำลายเมื่อครบอายุปีตามประเภทเอกสาร
-              โดยลบไฟล์เข้ารหัสบนดิสก์และเก็บประวัติการตรวจสอบไว้ถาวร
+            <h3 className="font-bold text-[var(--dp-text-primary)]">
+              {t('2. การทำลายเอกสารตามอายุเก็บ', '2. Retention-Gated Destruction')}
+            </h3>
+            <p className="mt-1 leading-relaxed text-[var(--dp-text-muted)]">
+              {t(
+                'เอกสารที่ถูกยกเลิก (CANCELLED) จะปลดล็อกปุ่มบันทึกทำลายเมื่อครบอายุปีตามประเภทเอกสาร โดยลบไฟล์เข้ารหัสบนดิสก์และเก็บประวัติการตรวจสอบไว้ถาวร',
+                'Cancelled documents unlock destruction only after the configured retention years by type, erasing encrypted disk files while keeping permanent audit trails.'
+              )}
             </p>
           </div>
           <div className="dp-glass-subtle rounded-2xl p-4 text-xs">
-            <h3 className="font-bold text-[#142B46] dark:text-white">3. สิทธิ์ Role และสิทธิ์ดาวน์โหลด</h3>
-            <p className="mt-1 leading-relaxed text-[#5C738D] dark:text-[#9DB2C7]">
-              กำหนดสิทธิ์รายความสามารถ (22 สิทธิ์) ได้ที่เมนูจัดการสิทธิ์ RBAC และควบคุมสิทธิ์ดาวน์โหลดรายบุคคลที่เมนูจัดการผู้ใช้งาน
+            <h3 className="font-bold text-[var(--dp-text-primary)]">
+              {t('3. สิทธิ์ Role และสิทธิ์ดาวน์โหลด', '3. Roles & Download Access')}
+            </h3>
+            <p className="mt-1 leading-relaxed text-[var(--dp-text-muted)]">
+              {t(
+                'กำหนดสิทธิ์รายความสามารถ (22 สิทธิ์) ได้ที่เมนูจัดการสิทธิ์ RBAC และควบคุมสิทธิ์ดาวน์โหลดรายบุคคลที่เมนูจัดการผู้ใช้งาน',
+                'Configure all 22 capability permissions under RBAC Management and per-user download flags under User Management.'
+              )}
             </p>
           </div>
           <div className="dp-glass-subtle rounded-2xl p-4 text-xs">
-            <h3 className="font-bold text-[#142B46] dark:text-white">4. การค้นหาและวันที่ พ.ศ.</h3>
-            <p className="mt-1 leading-relaxed text-[#5C738D] dark:text-[#9DB2C7]">
-              ทุกหน้าแสดงผลและรับข้อมูลวันที่เป็นปี พ.ศ. รูปแบบ DD/MM/BBBB (เช่น 09/12/2569) และกด Ctrl + K เพื่อค้นหาด่วนได้ตลอดเวลา
+            <h3 className="font-bold text-[var(--dp-text-primary)]">
+              {t('4. การค้นหาและวันที่ พ.ศ.', '4. Quick Search & Buddhist Calendar')}
+            </h3>
+            <p className="mt-1 leading-relaxed text-[var(--dp-text-muted)]">
+              {t(
+                'ทุกหน้าแสดงผลและรับข้อมูลวันที่เป็นปี พ.ศ. รูปแบบ DD/MM/BBBB (เช่น 09/12/2569) และกด Ctrl + K เพื่อค้นหาด่วนได้ตลอดเวลา',
+                'All views format and accept Buddhist Era dates (DD/MM/BBBB, e.g. 09/12/2569) with a built-in calendar picker and Ctrl + K quick search.'
+              )}
             </p>
           </div>
         </div>
