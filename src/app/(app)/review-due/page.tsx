@@ -189,7 +189,7 @@ export default function ReviewDuePage() {
 
   return (
     <div className="space-y-5">
-      <section className="dp-glass flex flex-col justify-between gap-4 rounded-3xl p-5 sm:flex-row sm:items-center sm:p-6">
+      <section className="dp-glass flex flex-col justify-between gap-4 rounded-2xl p-5 sm:flex-row sm:items-center sm:p-6">
         <div>
           <p className="text-xs font-semibold text-[#0B8E8E] dark:text-[#28C8C8]">
             Periodic Review Alerts · แจ้งเตือนล่วงหน้า {reminderDays.join(', ')} วัน
@@ -205,7 +205,7 @@ export default function ReviewDuePage() {
 
         <div className="flex items-center gap-3">
           <div className="dp-glass-subtle rounded-2xl px-4 py-2 text-center">
-            <div className="text-[11px] font-semibold text-[#5C738D] dark:text-[#9DB2C7]">
+            <div className="text-xs font-semibold text-[#5C738D] dark:text-[#9DB2C7]">
               เกินกำหนด
             </div>
             <div className="dp-tabular text-lg font-extrabold text-[#C32B83] dark:text-[#F7B7D4]">
@@ -213,7 +213,7 @@ export default function ReviewDuePage() {
             </div>
           </div>
           <div className="dp-glass-subtle rounded-2xl px-4 py-2 text-center">
-            <div className="text-[11px] font-semibold text-[#5C738D] dark:text-[#9DB2C7]">
+            <div className="text-xs font-semibold text-[#5C738D] dark:text-[#9DB2C7]">
               ทั้งหมดในรอบเตือน
             </div>
             <div className="dp-tabular text-lg font-extrabold text-[#142B46] dark:text-white">
@@ -223,7 +223,7 @@ export default function ReviewDuePage() {
         </div>
       </section>
 
-      <section className="dp-glass rounded-3xl p-4 sm:p-5">
+      <section className="dp-glass rounded-2xl p-4 sm:p-5">
         <div className="grid gap-3 md:grid-cols-12">
           <div className="relative md:col-span-5">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5C738D]" />
@@ -280,7 +280,7 @@ export default function ReviewDuePage() {
         </div>
       </section>
 
-      <section className="dp-glass overflow-hidden rounded-3xl">
+      <section className="dp-glass overflow-hidden rounded-2xl">
         {loading ? (
           <TableSkeleton />
         ) : errorMsg ? (
@@ -293,11 +293,11 @@ export default function ReviewDuePage() {
             </h2>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="dp-table-sticky overflow-x-auto">
             <table className="w-full min-w-[880px] border-collapse text-left text-xs sm:text-[13px]">
               <thead>
                 <tr
-                  className="border-b border-[var(--dp-glass-border)] text-[11.5px] font-bold text-[#39516E] dark:text-[#E8EDF2]"
+                  className="border-b border-[var(--dp-glass-border)] text-xs font-bold text-[#39516E] dark:text-[#E8EDF2]"
                   style={{ backgroundColor: 'var(--dp-table-header)' }}
                 >
                   <th className="px-4 py-3.5">เลขที่เอกสาร / Rev</th>
@@ -330,7 +330,7 @@ export default function ReviewDuePage() {
                     </td>
                     <td className="px-4 py-3.5">
                       <span
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
                           item.isOverdue
                             ? 'bg-[#C32B83]/15 text-[#C32B83] dark:bg-[#C32B83]/25 dark:text-[#F7B7D4]'
                             : 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
@@ -384,7 +384,7 @@ export default function ReviewDuePage() {
             aria-modal="true"
             aria-label="ยืนยันคงใช้เอกสารต่อ"
             onClick={(e) => e.stopPropagation()}
-            className="dp-glass-elevated w-full max-w-lg rounded-3xl p-6"
+            className="dp-glass-elevated w-full max-w-lg rounded-2xl p-6"
           >
             <div className="flex items-center justify-between border-b border-[var(--dp-glass-border)] pb-3">
               <div>

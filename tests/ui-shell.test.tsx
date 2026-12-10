@@ -1115,4 +1115,109 @@ describe('DocuPulse UI shell: Light default, theme toggle, collapsible sidebar, 
       expect(pushMock).toHaveBeenCalledWith('/login');
     });
   });
+
+  it('meets UX/UI Pro Max accessibility baseline, Dashboard distribution chart (data + zero state), and live password checklist', async () => {
+    const css = readFileSync(path.resolve(process.cwd(), 'src/app/globals.css'), 'utf8');
+    expect(css).toContain(':focus-visible');
+    expect(css).toContain('scroll-padding-top');
+    expect(css).toContain('cursor: pointer');
+    expect(css).toContain('prefers-reduced-motion');
+    expect(css).toMatch(/html,\s*body\s*\{[^}]*line-height:\s*1\.35;/);
+
+    const makeDashboard = (activeCount: number) => ({
+      kpis: {
+        totalDocuments: activeCount,
+        activeDocuments: activeCount,
+        pendingApproval: 0,
+        reviewDue: 0,
+        cancelledDocuments: 0,
+      },
+      typeBreakdown: [
+        { docType: 'QM', labelEn: 'Quality Manual', labelTh: 'คู่มือคุณภาพ (QM)', activeCount, totalCount: activeCount },
+        { docType: 'PM', labelEn: 'Procedure Manual', labelTh: 'ระเบียบปฏิบัติ (PM)', activeCount: 0, totalCount: 0 },
+        { docType: 'WI', labelEn: 'Work Instruction', labelTh: 'วิธีปฏิบัติงาน (WI)', activeCount: 0, totalCount: 0 },
+        { docType: 'SD', labelEn: 'Supporting Document', labelTh: 'เอกสารสนับสนุน (SD)', activeCount: 0, totalCount: 0 },
+        { docType: 'FM', labelEn: 'Form', labelTh: 'แบบฟอร์ม (FM)', activeCount: 0, totalCount: 0 },
+        { docType: 'Other', labelEn: 'Other', labelTh: 'เอกสารอื่นๆ (Other)', activeCount: 0, totalCount: 0 },
+      ],
+      queues: {
+        pendingApprovals: [],
+        pendingReviews: [],
+        readyToPublish: [],
+        reviewDue: [],
+      },
+    });
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => makeDashboard(4) })
+      .mockResolvedValueOnce({ ok: true, json: async () => makeDashboard(0) });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { container } = render(
+      <ThemeProvider>
+        <ToastProvider>
+          <AppShell
+            user={{
+              id: '1',
+              username: 'admin',
+              fullName: 'Admin User',
+              role: 'ADMIN',
+              canDownload: true,
+              mustChangePassword: false,
+            }}
+          >
+            <DashboardPage />
+          </AppShell>
+        </ToastProvider>
+      </ThemeProvider>
+    );
+
+    const skipLink = container.querySelector('a[href="#main-content"]');
+    const mainLandmark = container.querySelector('main#main-content');
+    expect(skipLink).not.toBeNull();
+    expect(mainLandmark).not.toBeNull();
+
+    const chart = await screen.findByTestId('type-distribution-chart');
+    expect(chart).toHaveAttribute('role', 'img');
+    expect(chart.textContent).toContain('100%');
+    expect(chart.textContent).not.toContain('NaN');
+
+    cleanup();
+    render(
+      <ThemeProvider>
+        <ToastProvider>
+          <AppShell
+            user={{
+              id: '1',
+              username: 'admin',
+              fullName: 'Admin User',
+              role: 'ADMIN',
+              canDownload: true,
+              mustChangePassword: false,
+            }}
+          >
+            <DashboardPage />
+          </AppShell>
+        </ToastProvider>
+      </ThemeProvider>
+    );
+
+    const emptyChart = await screen.findByTestId('type-distribution-chart');
+    expect(emptyChart.textContent).toContain('ยังไม่มีเอกสารใช้งาน (ACTIVE)');
+    expect(emptyChart.textContent).not.toContain('NaN');
+
+    // Open ChangePasswordModal and verify live password checklist indicators
+    fireEvent.click(screen.getByTestId('user-menu-button'));
+    fireEvent.click(
+      within(screen.getByTestId('user-menu-dropdown')).getByRole('menuitem', {
+        name: /เปลี่ยนรหัสผ่าน/i,
+      })
+    );
+    const modal = screen.getByRole('dialog', { name: /เปลี่ยนรหัสผ่าน/i });
+    const checklist = within(modal).getByTestId('password-checklist');
+    expect(checklist).toBeInTheDocument();
+    expect(within(checklist).getByText('ความยาวอย่างน้อย 8 ตัวอักษร')).toBeInTheDocument();
+    expect(within(checklist).getByText('ยืนยันรหัสผ่านใหม่ตรงกัน')).toBeInTheDocument();
+  });
 });

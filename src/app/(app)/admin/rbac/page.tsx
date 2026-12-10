@@ -296,7 +296,7 @@ export default function AdminRbacPage() {
 
   return (
     <div className="space-y-5">
-      <section className="dp-glass flex flex-col justify-between gap-4 rounded-3xl p-5 sm:flex-row sm:items-center sm:p-6">
+      <section className="dp-glass flex flex-col justify-between gap-4 rounded-2xl p-5 sm:flex-row sm:items-center sm:p-6">
         <div>
           <p className="text-xs font-semibold text-[#0B8E8E] dark:text-[#28C8C8]">
             Dynamic RBAC Matrix · 22 Fine-Grained Capabilities
@@ -324,7 +324,7 @@ export default function AdminRbacPage() {
       </section>
 
       {loading ? (
-        <div className="dp-glass rounded-3xl">
+        <div className="dp-glass rounded-2xl">
           <TableSkeleton rows={6} />
         </div>
       ) : errorMsg ? (
@@ -340,7 +340,7 @@ export default function AdminRbacPage() {
                   key={role.code}
                   type="button"
                   onClick={() => selectRole(role)}
-                  className={`dp-glass w-full rounded-3xl border p-4 text-left transition ${
+                  className={`dp-glass w-full rounded-2xl border p-4 text-left transition ${
                     active
                       ? 'border-[#12A6A0] ring-1 ring-[#12A6A0]/35'
                       : 'border-[var(--dp-glass-border)] hover:border-[#12A6A0]/50'
@@ -351,7 +351,7 @@ export default function AdminRbacPage() {
                       {role.code}
                     </span>
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
+                      className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
                         role.isSystem
                           ? 'bg-[#142B46]/10 text-[#39516E] dark:bg-white/10 dark:text-[#E8EDF2]'
                           : 'bg-[#2E6BC6]/15 text-[#2E6BC6] dark:text-[#9FC2FA]'
@@ -363,7 +363,7 @@ export default function AdminRbacPage() {
                   <div className="mt-1 text-sm font-bold text-[#142B46] dark:text-white">
                     {role.name}
                   </div>
-                  <div className="dp-tabular mt-1 text-[11px] text-[#5C738D] dark:text-[#9DB2C7]">
+                  <div className="dp-tabular mt-1 text-xs text-[#5C738D] dark:text-[#9DB2C7]">
                     {role.permissions.length} สิทธิ์ · {role.userCount} บัญชีผู้ใช้
                   </div>
                 </button>
@@ -372,7 +372,7 @@ export default function AdminRbacPage() {
           </aside>
 
           {/* Permission Matrix Editor */}
-          <section className="dp-glass rounded-3xl p-5 sm:p-6 lg:col-span-8">
+          <section className="dp-glass rounded-2xl p-5 sm:p-6 lg:col-span-8">
             {selectedRole && (
               <div className="space-y-5">
                 <div className="flex flex-col justify-between gap-3 border-b border-[var(--dp-glass-border)] pb-4 sm:flex-row sm:items-center">
@@ -488,13 +488,13 @@ export default function AdminRbacPage() {
                                     {perm.labelTh}
                                   </span>
                                   {isLocked && (
-                                    <span className="inline-flex items-center gap-1 rounded-full bg-[#C32B83]/15 px-2 py-0.5 text-[10px] font-bold text-[#C32B83] dark:text-[#F7B7D4]">
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-[#C32B83]/15 px-2 py-0.5 text-xs font-bold text-[#C32B83] dark:text-[#F7B7D4]">
                                       <Lock className="h-2.5 w-2.5" />
                                       ล็อกสิทธิ์หลัก
                                     </span>
                                   )}
                                 </div>
-                                <p className="mt-0.5 text-[11px] leading-snug text-[#5C738D] dark:text-[#9DB2C7]">
+                                <p className="mt-0.5 text-xs leading-snug text-[#5C738D] dark:text-[#9DB2C7]">
                                   {perm.descriptionTh}
                                 </p>
                               </div>
@@ -523,7 +523,7 @@ export default function AdminRbacPage() {
             aria-modal="true"
             aria-label="สร้างบทบาท (Role) ใหม่"
             onClick={(e) => e.stopPropagation()}
-            className="dp-glass-elevated max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-3xl p-6"
+            className="dp-glass-elevated max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-2xl p-6"
           >
             <div className="flex items-center justify-between border-b border-[var(--dp-glass-border)] pb-3">
               <h2 className="text-base font-bold text-[#142B46] dark:text-white">
@@ -643,7 +643,7 @@ export default function AdminRbacPage() {
             aria-modal="true"
             aria-label="ยืนยันการลบบทบาท (Role)"
             onClick={(e) => e.stopPropagation()}
-            className="dp-glass-elevated w-full max-w-md rounded-3xl p-6"
+            className="dp-glass-elevated w-full max-w-md rounded-2xl p-6"
           >
             <div className="flex items-center justify-between border-b border-[var(--dp-glass-border)] pb-3">
               <h2 className="text-base font-bold text-[#142B46] dark:text-white">

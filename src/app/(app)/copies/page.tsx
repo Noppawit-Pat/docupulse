@@ -290,7 +290,7 @@ function CopiesContent() {
 
   return (
     <div className="space-y-5">
-      <section className="dp-glass rounded-3xl p-5 sm:p-6">
+      <section className="dp-glass rounded-2xl p-5 sm:p-6">
         <p className="text-xs font-semibold text-[#0B8E8E] dark:text-[#28C8C8]">
           Controlled Copies Registry · Master List Linked
         </p>
@@ -307,7 +307,7 @@ function CopiesContent() {
       {pendingReminders.length > 0 && (
         <section
           aria-label="แจ้งเตือนเรียกคืนและแจกสำเนาฉบับใหม่ทดแทน"
-          className="dp-glass rounded-3xl border border-[#C32B83]/40 bg-[#F7B7D4]/15 p-5"
+          className="dp-glass rounded-2xl border border-[#C32B83]/40 bg-[#F7B7D4]/15 p-5"
         >
           <div className="flex items-start gap-3">
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#C32B83]" />
@@ -360,7 +360,7 @@ function CopiesContent() {
       )}
 
       {/* Issue Copy Form */}
-      <section className="dp-glass rounded-3xl p-5 sm:p-6">
+      <section className="dp-glass rounded-2xl p-5 sm:p-6">
         <h2 className="mb-4 text-sm font-bold text-[#142B46] dark:text-white">
           บันทึกการแจกจ่ายสำเนาฉบับใหม่ (เฉพาะเอกสาร ACTIVE)
         </h2>
@@ -513,7 +513,7 @@ function CopiesContent() {
       </section>
 
       {/* Filter & Registry Table */}
-      <section className="dp-glass overflow-hidden rounded-3xl">
+      <section className="dp-glass overflow-hidden rounded-2xl">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--dp-glass-border)] p-4 sm:px-5">
           <div className="relative w-full max-w-sm">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5C738D]" />
@@ -554,11 +554,11 @@ function CopiesContent() {
           </div>
         ) : (
           <>
-            <div className="overflow-x-auto">
+            <div className="dp-table-sticky overflow-x-auto">
               <table className="w-full min-w-[860px] border-collapse text-left text-xs sm:text-[13px]">
                 <thead>
                   <tr
-                    className="border-b border-[var(--dp-glass-border)] text-[11.5px] font-bold text-[#39516E] dark:text-[#E8EDF2]"
+                    className="border-b border-[var(--dp-glass-border)] text-xs font-bold text-[#39516E] dark:text-[#E8EDF2]"
                     style={{ backgroundColor: 'var(--dp-table-header)' }}
                   >
                     <th className="px-4 py-3.5">เลขที่เอกสาร / Rev</th>
@@ -597,7 +597,7 @@ function CopiesContent() {
                       </td>
                       <td className="px-4 py-3.5">
                         <span
-                          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                          className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
                             copy.isActive
                               ? 'border-[#12A6A0]/40 bg-[#12A6A0]/15 text-[#0B8E8E] dark:text-[#28C8C8]'
                               : 'border-[var(--dp-glass-border)] bg-[var(--dp-glass-subtle)] text-[#5C738D] dark:text-[#9DB2C7]'
@@ -637,7 +637,7 @@ export default function CopiesPage() {
   return (
     <Suspense
       fallback={
-        <div className="dp-glass rounded-3xl">
+        <div className="dp-glass rounded-2xl">
           <TableSkeleton />
         </div>
       }

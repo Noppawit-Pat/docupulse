@@ -27,25 +27,28 @@ const ToastContext = createContext<ToastContextValue>({
   dismissToast: () => {},
 });
 
-const VARIANT_STYLES: Record<ToastVariant, { border: string; iconClass: string; Icon: typeof Info }> = {
+const VARIANT_STYLES: Record<
+  ToastVariant,
+  { border: string; iconClass: string; Icon: typeof Info }
+> = {
   success: {
-    border: 'border-[#12A6A0]/45',
-    iconClass: 'text-[#12A6A0]',
+    border: 'border-l-4 border-l-[#0D9488] border-[#0D9488]/30',
+    iconClass: 'text-[#0D9488] dark:text-[#2DD4BF]',
     Icon: CheckCircle2,
   },
   error: {
-    border: 'border-[#C32B83]/50',
-    iconClass: 'text-[#C32B83]',
+    border: 'border-l-4 border-l-[#C32B83] border-[#C32B83]/35',
+    iconClass: 'text-[#C32B83] dark:text-[#F7B7D4]',
     Icon: XCircle,
   },
   warning: {
-    border: 'border-amber-500/45',
-    iconClass: 'text-amber-600 dark:text-amber-400',
+    border: 'border-l-4 border-l-amber-500 border-amber-500/35',
+    iconClass: 'text-amber-600 dark:text-amber-300',
     Icon: AlertTriangle,
   },
   info: {
-    border: 'border-[#2E6BC6]/45',
-    iconClass: 'text-[#2E6BC6] dark:text-[#68A2F7]',
+    border: 'border-l-4 border-l-[#2563EB] border-[#2563EB]/30',
+    iconClass: 'text-[#2563EB] dark:text-blue-400',
     Icon: Info,
   },
 };
@@ -87,11 +90,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               role="status"
               className={`dp-glass-elevated pointer-events-auto flex items-start gap-3 rounded-2xl border p-3.5 transition-all ${style.border}`}
             >
-              <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${style.iconClass}`} />
+              <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${style.iconClass}`} aria-hidden="true" />
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-[#142B46] dark:text-white">{item.title}</p>
+                <p className="text-sm font-semibold text-[var(--dp-text-primary)]">{item.title}</p>
                 {item.description && (
-                  <p className="mt-0.5 text-xs text-[#415873] dark:text-[#E8EDF2]">
+                  <p className="mt-0.5 text-xs leading-relaxed text-[var(--dp-text-secondary)]">
                     {item.description}
                   </p>
                 )}
@@ -100,9 +103,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                 type="button"
                 onClick={() => dismissToast(item.id)}
                 aria-label="ปิดการแจ้งเตือน"
-                className="rounded-lg p-1 text-[#5C738D] transition hover:bg-[#142B46]/5 hover:text-[#142B46] dark:text-[#9DB2C7] dark:hover:bg-white/10 dark:hover:text-white"
+                className="rounded-lg p-1 text-[var(--dp-text-muted)] transition hover:bg-[var(--dp-surface-hover)] hover:text-[var(--dp-text-primary)]"
               >
-                <X className="h-4 w-4" />
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
           );

@@ -35,7 +35,7 @@ export default function NewDocumentPage() {
 
   return (
     <div className="space-y-5">
-      <section className="dp-glass flex flex-col justify-between gap-4 rounded-3xl p-5 sm:flex-row sm:items-center sm:p-6">
+      <section className="dp-glass flex flex-col justify-between gap-4 rounded-2xl p-5 sm:flex-row sm:items-center sm:p-6">
         <div>
           <p className="text-xs font-semibold text-[#0B8E8E] dark:text-[#28C8C8]">
             Document Creation · ฉบับร่างเริ่มต้น (Rev 00)
@@ -58,7 +58,7 @@ export default function NewDocumentPage() {
         </Link>
       </section>
 
-      <section className="dp-glass rounded-3xl p-5 sm:p-6">
+      <section className="dp-glass rounded-2xl p-5 sm:p-6">
         <DocumentForm mode="create" maxUploadSizeMb={maxUploadSizeMb} />
       </section>
     </div>

@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { ThemeProvider } from '@/components/ThemeProvider';
 import { ToastProvider } from '@/components/ToastProvider';
@@ -7,6 +7,11 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'DocuPulse — ระบบควบคุมเอกสารคุณภาพ',
   description: 'Quality Document Control System สำหรับห้องปฏิบัติการทางการแพทย์',
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

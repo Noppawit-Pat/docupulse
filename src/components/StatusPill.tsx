@@ -9,54 +9,51 @@ export interface StatusPillProps {
   className?: string;
 }
 
-const STATUS_STYLE_MAP: Record<
-  WorkflowStatus,
-  { badge: string; dot: string }
-> = {
+const STATUS_STYLE_MAP: Record<WorkflowStatus, { badge: string; dot: string }> = {
   DRAFT: {
     badge:
-      'bg-[#E8EDF2]/80 text-[#39516E] border-[#C6D5E6] dark:bg-white/10 dark:text-[#E8EDF2] dark:border-white/20',
-    dot: 'bg-[#5C738D] dark:bg-[#9DB2C7]',
+      'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800/80 dark:text-slate-200 dark:border-slate-600/70',
+    dot: 'bg-slate-500 dark:bg-slate-300',
   },
   PENDING_REVIEW: {
     badge:
-      'bg-amber-50/95 text-amber-800 border-amber-300/80 dark:bg-amber-500/15 dark:text-amber-200 dark:border-amber-400/35',
-    dot: 'bg-amber-500 dark:bg-amber-300',
+      'bg-amber-50 text-amber-900 border-amber-300 dark:bg-amber-500/15 dark:text-amber-200 dark:border-amber-400/40',
+    dot: 'bg-amber-600 dark:bg-amber-300',
   },
   REVIEWED: {
     badge:
-      'bg-[#2E6BC6]/10 text-[#2E6BC6] border-[#2E6BC6]/30 dark:bg-[#2E6BC6]/25 dark:text-[#9FC2FA] dark:border-[#2E6BC6]/45',
-    dot: 'bg-[#2E6BC6] dark:bg-[#7DB0FF]',
+      'bg-blue-50 text-blue-800 border-blue-300 dark:bg-blue-500/20 dark:text-blue-200 dark:border-blue-400/45',
+    dot: 'bg-blue-600 dark:bg-blue-300',
   },
   PENDING_APPROVED: {
     badge:
-      'bg-[#F7B7D4]/35 text-[#C32B83] border-[#C32B83]/35 dark:bg-[#C32B83]/22 dark:text-[#F7B7D4] dark:border-[#C32B83]/45',
+      'bg-pink-50 text-[#9D174D] border-pink-300 dark:bg-[#C32B83]/22 dark:text-[#F7B7D4] dark:border-[#F7B7D4]/40',
     dot: 'bg-[#C32B83] dark:bg-[#F7B7D4]',
   },
   APPROVED: {
     badge:
-      'bg-[#28C8C8]/15 text-[#0B8E8E] border-[#12A6A0]/35 dark:bg-[#28C8C8]/15 dark:text-[#28C8C8] dark:border-[#28C8C8]/40',
-    dot: 'bg-[#28C8C8]',
+      'bg-cyan-50 text-[#0F766E] border-teal-300 dark:bg-teal-500/20 dark:text-teal-200 dark:border-teal-400/45',
+    dot: 'bg-[#0D9488] dark:bg-teal-300',
   },
   ACTIVE: {
     badge:
-      'bg-[#12A6A0]/14 text-[#0B8E8E] border-[#12A6A0]/45 dark:bg-[#12A6A0]/25 dark:text-[#28C8C8] dark:border-[#28C8C8]/45',
-    dot: 'bg-[#12A6A0] dark:bg-[#28C8C8]',
+      'bg-teal-50 text-[#0F766E] border-[#0D9488]/45 dark:bg-teal-500/25 dark:text-[#2DD4BF] dark:border-[#2DD4BF]/45',
+    dot: 'bg-[#0D9488] dark:bg-[#2DD4BF]',
   },
   REJECTED: {
     badge:
-      'bg-[#C32B83]/12 text-[#C32B83] border-[#C32B83]/40 dark:bg-[#C32B83]/25 dark:text-[#F7B7D4] dark:border-[#F7B7D4]/35',
+      'bg-rose-50 text-[#9D174D] border-rose-300 dark:bg-[#C32B83]/25 dark:text-[#F7B7D4] dark:border-[#F7B7D4]/40',
     dot: 'bg-[#C32B83] dark:bg-[#F7B7D4]',
   },
   CANCELLED: {
     badge:
-      'bg-[#142B46]/8 text-[#415873] border-[#142B46]/20 dark:bg-[#0D1F35]/80 dark:text-[#9DB2C7] dark:border-white/15',
-    dot: 'bg-[#415873] dark:bg-[#9DB2C7]',
+      'bg-slate-200/80 text-slate-800 border-slate-300 dark:bg-slate-900/90 dark:text-slate-300 dark:border-slate-600/60',
+    dot: 'bg-slate-600 dark:bg-slate-400',
   },
   DESTROYED: {
     badge:
-      'bg-[#142B46] text-white border-[#C32B83]/50 dark:bg-[#091728] dark:text-[#F7B7D4] dark:border-[#C32B83]/55',
-    dot: 'bg-[#C32B83]',
+      'bg-[#0F2744] text-white border-[#C32B83]/60 dark:bg-[#07111F] dark:text-[#F7B7D4] dark:border-[#F7B7D4]/45',
+    dot: 'bg-[#F472B6]',
   },
 };
 
@@ -70,7 +67,7 @@ export function StatusPill({ status, size = 'sm', className = '' }: StatusPillPr
   const sizeClass =
     size === 'md'
       ? 'px-3 py-1 text-xs font-semibold gap-2'
-      : 'px-2.5 py-0.5 text-[11.5px] font-semibold gap-1.5';
+      : 'px-2.5 py-0.5 text-xs font-semibold gap-1.5';
 
   return (
     <span

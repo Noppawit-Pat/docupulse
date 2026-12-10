@@ -143,7 +143,7 @@ export default function PublicationsPage() {
 
   return (
     <div className="space-y-5">
-      <section className="dp-glass rounded-3xl p-5 sm:p-6">
+      <section className="dp-glass rounded-2xl p-5 sm:p-6">
         <p className="text-xs font-semibold text-[#0B8E8E] dark:text-[#28C8C8]">
           Document Publication · APPROVED → ACTIVE
         </p>
@@ -156,7 +156,7 @@ export default function PublicationsPage() {
         </p>
       </section>
 
-      <section className="dp-glass overflow-hidden rounded-3xl">
+      <section className="dp-glass overflow-hidden rounded-2xl">
         <div className="border-b border-[var(--dp-glass-border)] p-4 sm:px-5">
           <div className="relative w-full max-w-sm">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5C738D]" />
@@ -190,11 +190,11 @@ export default function PublicationsPage() {
           </div>
         ) : (
           <>
-            <div className="overflow-x-auto">
+            <div className="dp-table-sticky overflow-x-auto">
               <table className="w-full min-w-[780px] border-collapse text-left text-xs sm:text-[13px]">
                 <thead>
                   <tr
-                    className="border-b border-[var(--dp-glass-border)] text-[11.5px] font-bold text-[#39516E] dark:text-[#E8EDF2]"
+                    className="border-b border-[var(--dp-glass-border)] text-xs font-bold text-[#39516E] dark:text-[#E8EDF2]"
                     style={{ backgroundColor: 'var(--dp-table-header)' }}
                   >
                     <th className="px-4 py-3.5">เลขที่เอกสาร</th>
@@ -282,7 +282,7 @@ export default function PublicationsPage() {
             aria-modal="true"
             aria-label="ยืนยันบันทึกประกาศใช้เอกสาร"
             onClick={(e) => e.stopPropagation()}
-            className="dp-glass-elevated w-full max-w-lg rounded-3xl p-6"
+            className="dp-glass-elevated w-full max-w-lg rounded-2xl p-6"
           >
             <div className="flex items-center justify-between border-b border-[var(--dp-glass-border)] pb-3">
               <div>

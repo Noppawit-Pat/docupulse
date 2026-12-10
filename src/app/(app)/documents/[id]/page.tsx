@@ -362,11 +362,11 @@ export default function DocumentDetailPage() {
   if (loading) {
     return (
       <div className="space-y-5">
-        <div className="dp-glass h-28 rounded-3xl p-6">
+        <div className="dp-glass h-28 rounded-2xl p-6">
           <div className="dp-skeleton h-6 w-64 rounded-xl" />
           <div className="dp-skeleton mt-3 h-4 w-96 rounded-xl" />
         </div>
-        <div className="dp-glass h-80 rounded-3xl p-6">
+        <div className="dp-glass h-80 rounded-2xl p-6">
           <div className="dp-skeleton h-full rounded-2xl" />
         </div>
       </div>
@@ -407,7 +407,7 @@ export default function DocumentDetailPage() {
   return (
     <div className="space-y-5">
       {/* Header & Workflow Actions */}
-      <section className="dp-glass rounded-3xl p-5 sm:p-6">
+      <section className="dp-glass rounded-2xl p-5 sm:p-6">
         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-start">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2.5">
@@ -606,7 +606,7 @@ export default function DocumentDetailPage() {
 
       {/* Inline Draft Edit Form */}
       {editingDraft && doc.status === 'DRAFT' && canEditDraft && (
-        <section className="dp-glass rounded-3xl p-5 sm:p-6">
+        <section className="dp-glass rounded-2xl p-5 sm:p-6">
           <h2 className="mb-4 text-sm font-bold text-[#142B46] dark:text-white">
             แก้ไขข้อมูลเอกสารฉบับร่าง
           </h2>
@@ -636,7 +636,7 @@ export default function DocumentDetailPage() {
 
       {/* Draft File Upload Panel */}
       {doc.status === 'DRAFT' && canEditDraft && (
-        <section className="dp-glass rounded-3xl p-5">
+        <section className="dp-glass rounded-2xl p-5">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div>
               <h2 className="text-sm font-bold text-[#142B46] dark:text-white">
@@ -676,7 +676,7 @@ export default function DocumentDetailPage() {
       )}
 
       {/* Full Metadata Grid (20 fields) */}
-      <section className="dp-glass rounded-3xl p-5 sm:p-6">
+      <section className="dp-glass rounded-2xl p-5 sm:p-6">
         <h2 className="mb-4 text-sm font-bold text-[#142B46] dark:text-white">
           ข้อมูลทะเบียนและรายละเอียดเอกสารควบคุม
         </h2>
@@ -789,7 +789,7 @@ export default function DocumentDetailPage() {
                 detail.copyDepartments.map((dept) => (
                   <span
                     key={dept}
-                    className="rounded-full border border-[#12A6A0]/35 bg-[#12A6A0]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#0B8E8E] dark:text-[#28C8C8]"
+                    className="rounded-full border border-[#12A6A0]/35 bg-[#12A6A0]/10 px-2.5 py-0.5 text-xs font-semibold text-[#0B8E8E] dark:text-[#28C8C8]"
                   >
                     {dept}
                   </span>
@@ -824,7 +824,7 @@ export default function DocumentDetailPage() {
 
       {/* Revision History & Workflow Timeline */}
       <section className="grid gap-4 lg:grid-cols-2">
-        <div className="dp-glass rounded-3xl p-5">
+        <div className="dp-glass rounded-2xl p-5">
           <div className="mb-3.5 flex items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-sm font-bold text-[#142B46] dark:text-white">
               <History className="h-4 w-4 text-[#12A6A0]" />
@@ -867,7 +867,7 @@ export default function DocumentDetailPage() {
           </ul>
         </div>
 
-        <div className="dp-glass rounded-3xl p-5">
+        <div className="dp-glass rounded-2xl p-5">
           <h2 className="mb-3.5 text-sm font-bold text-[#142B46] dark:text-white">
             บันทึกการดำเนินงาน (Workflow Timeline)
           </h2>
@@ -885,17 +885,17 @@ export default function DocumentDetailPage() {
                     <span className="font-bold text-[#142B46] dark:text-white">
                       {log.actionLabelTh}
                     </span>
-                    <span className="dp-tabular text-[11px] text-[#5C738D] dark:text-[#9DB2C7]">
+                    <span className="dp-tabular text-xs text-[#5C738D] dark:text-[#9DB2C7]">
                       {log.createdAtTh}
                     </span>
                   </div>
-                  <p className="mt-0.5 text-[11.5px] text-[#39516E] dark:text-[#E8EDF2]">
+                  <p className="mt-0.5 text-xs text-[#39516E] dark:text-[#E8EDF2]">
                     โดย {log.actorName} ·{' '}
                     {log.fromStatusLabelTh ? `${log.fromStatusLabelTh} → ` : ''}
                     {log.toStatusLabelTh}
                   </p>
                   {log.comment && (
-                    <p className="mt-1 text-[11px] text-[#5C738D] dark:text-[#9DB2C7]">
+                    <p className="mt-1 text-xs text-[#5C738D] dark:text-[#9DB2C7]">
                       หมายเหตุ: {log.comment}
                     </p>
                   )}
@@ -917,7 +917,7 @@ export default function DocumentDetailPage() {
             role="dialog"
             aria-modal="true"
             onClick={(e) => e.stopPropagation()}
-            className="dp-glass-elevated w-full max-w-lg rounded-3xl p-6"
+            className="dp-glass-elevated w-full max-w-lg rounded-2xl p-6"
           >
             <div className="flex items-center justify-between border-b border-[var(--dp-glass-border)] pb-3">
               <h3 className="text-base font-bold text-[#142B46] dark:text-white">

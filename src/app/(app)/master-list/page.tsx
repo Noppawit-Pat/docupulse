@@ -4,9 +4,9 @@ import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
+  ArrowDown,
+  ArrowUp,
   ArrowUpDown,
-  ChevronLeft,
-  ChevronRight,
   Download,
   FileText,
   FilterX,
@@ -16,6 +16,7 @@ import {
 import { useCurrentUser } from '@/components/AppShell';
 import { BuddhistDateFilterInput } from '@/components/BuddhistDateInput';
 import { useToast } from '@/components/ToastProvider';
+import { PaginationBar } from '@/components/WorkflowUiShared';
 import { formatBuddhistDate, parseBuddhistDateToIso } from '@/lib/dates';
 import { DOC_CATEGORIES, DOC_TYPES, DOC_TYPE_LABELS } from '@/lib/domain';
 
@@ -253,30 +254,47 @@ function MasterListContent() {
       <button
         type="button"
         onClick={() => handleSort(key)}
-        className={`inline-flex items-center gap-1 font-bold transition hover:text-[#12A6A0] ${
-          active ? 'text-[#0B8E8E] dark:text-[#28C8C8]' : ''
+        className={`inline-flex items-center gap-1 font-bold transition hover:text-[var(--dp-accent)] ${
+          active ? 'text-[var(--dp-accent-strong)]' : ''
         }`}
       >
         <span>{label}</span>
-        <ArrowUpDown className="h-3.5 w-3.5 shrink-0" />
+        {active ? (
+          sortDir === 'asc' ? (
+            <ArrowUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          ) : (
+            <ArrowDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          )
+        ) : (
+          <ArrowUpDown className="h-3.5 w-3.5 shrink-0 opacity-60" aria-hidden="true" />
+        )}
       </button>
     );
   };
 
-  const hasActiveFilters = Boolean(q.trim() || docType || category || fromDate.trim() || toDate.trim());
+  const hasActiveFilters = Boolean(
+    q.trim() || docType || category || fromDate.trim() || toDate.trim()
+  );
 
   return (
     <div className="space-y-5">
       {/* Header */}
-      <section className="dp-glass flex flex-col justify-between gap-4 rounded-3xl p-5 sm:flex-row sm:items-center sm:p-6">
+      <section className="dp-glass flex flex-col justify-between gap-4 rounded-2xl p-5 sm:flex-row sm:items-center sm:p-6">
         <div>
-          <p className="text-xs font-semibold text-[#0B8E8E] dark:text-[#28C8C8]">
-            Master List · เอกสารสถานะใช้งาน (ACTIVE)
-          </p>
-          <h1 className="mt-1 text-xl font-bold text-[#142B46] sm:text-2xl dark:text-white">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs font-semibold text-[var(--dp-accent-strong)]">
+              Master List · เอกสารสถานะใช้งาน (ACTIVE)
+            </p>
+            {data && (
+              <span className="dp-tabular rounded-full border border-[#0D9488]/30 bg-[#0D9488]/10 px-2.5 py-0.5 text-xs font-semibold text-[var(--dp-accent-strong)]">
+                ทั้งหมด {data.total} รายการ
+              </span>
+            )}
+          </div>
+          <h1 className="mt-1.5 text-xl font-bold text-[var(--dp-text-primary)] sm:text-2xl">
             ทะเบียนเอกสารควบคุม
           </h1>
-          <p className="mt-1 text-xs text-[#5C738D] dark:text-[#9DB2C7]">
+          <p className="mt-1 text-xs leading-relaxed text-[var(--dp-text-muted)]">
             แสดงเฉพาะเอกสารที่ประกาศใช้งานปัจจุบัน พร้อมข้อมูลวันที่ พ.ศ. และแผนกที่ถือสำเนาควบคุม
           </p>
         </div>
@@ -287,18 +305,18 @@ function MasterListContent() {
               type="button"
               onClick={handleExportPdf}
               disabled={exportingPdf}
-              className="dp-glass-subtle inline-flex items-center gap-2 rounded-2xl px-4 py-2 text-xs font-semibold text-[#142B46] transition hover:border-[#12A6A0] disabled:opacity-60 dark:text-white"
+              className="dp-btn-secondary inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold"
             >
-              <Download className="h-4 w-4 text-[#12A6A0]" />
+              <Download className="h-4 w-4 text-[var(--dp-accent)]" aria-hidden="true" />
               <span>{exportingPdf ? 'กำลังสร้าง PDF...' : 'ส่งออก PDF'}</span>
             </button>
           )}
           {canCreate && (
             <Link
               href="/documents/new"
-              className="dp-btn-primary inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-semibold"
+              className="dp-btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-semibold"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4" aria-hidden="true" />
               <span>สร้างเอกสารใหม่</span>
             </Link>
           )}
@@ -306,10 +324,13 @@ function MasterListContent() {
       </section>
 
       {/* Search & Filters */}
-      <section className="dp-glass rounded-3xl p-4 sm:p-5">
+      <section className="dp-glass rounded-2xl p-4 sm:p-5">
         <div className="grid gap-3 md:grid-cols-12">
           <div className="relative md:col-span-4">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5C738D] dark:text-[#9DB2C7]" />
+            <Search
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--dp-text-muted)]"
+              aria-hidden="true"
+            />
             <input
               type="text"
               value={q}
@@ -319,7 +340,7 @@ function MasterListContent() {
               }}
               aria-label="ค้นหาทะเบียนเอกสาร"
               placeholder="ค้นหาเลขที่, ชื่อ, ผู้จัดทำ, หรือวันที่ พ.ศ. (09/12/2569)..."
-              className="dp-input w-full rounded-2xl py-2 pl-10 pr-3.5 text-xs sm:text-sm"
+              className="dp-input w-full rounded-xl py-2.5 pl-10 pr-3.5 text-base sm:text-sm"
             />
           </div>
 
@@ -331,7 +352,7 @@ function MasterListContent() {
                 setPage(1);
               }}
               aria-label="กรองตามประเภทเอกสารหลัก"
-              className="dp-input w-full rounded-2xl px-3 py-2 text-xs sm:text-sm"
+              className="dp-input w-full rounded-xl px-3 py-2.5 text-base sm:text-sm"
             >
               <option value="">ทุกประเภทเอกสาร</option>
               {DOC_TYPES.map((typeCode) => (
@@ -350,7 +371,7 @@ function MasterListContent() {
                 setPage(1);
               }}
               aria-label="กรองตามหมวดหมู่"
-              className="dp-input w-full rounded-2xl px-3 py-2 text-xs sm:text-sm"
+              className="dp-input w-full rounded-xl px-3 py-2.5 text-base sm:text-sm"
             >
               <option value="">ทุกหมวดหมู่</option>
               {DOC_CATEGORIES.map((cat) => (
@@ -374,7 +395,7 @@ function MasterListContent() {
               align="left"
             />
             {!isFromDateValid && (
-              <p className="mt-1 px-1 text-[11px] font-medium text-[#C32B83] dark:text-[#F7B7D4]">
+              <p className="mt-1 px-1 text-xs font-medium text-[#C32B83] dark:text-[#F7B7D4]">
                 รูปแบบวันที่ไม่ถูกต้อง (ตัวอย่าง 09/12/2569)
               </p>
             )}
@@ -400,14 +421,14 @@ function MasterListContent() {
                   onClick={handleClearFilters}
                   aria-label="ล้างตัวกรองทั้งหมด"
                   title="ล้างตัวกรอง"
-                  className="dp-glass-subtle shrink-0 rounded-xl p-2 text-[#C32B83] hover:border-[#C32B83]/50"
+                  className="dp-btn-secondary shrink-0 rounded-xl p-2.5 text-[#C32B83] hover:border-[#C32B83]/50"
                 >
-                  <FilterX className="h-4 w-4" />
+                  <FilterX className="h-4 w-4" aria-hidden="true" />
                 </button>
               )}
             </div>
             {!isToDateValid && (
-              <p className="mt-1 px-1 text-[11px] font-medium text-[#C32B83] dark:text-[#F7B7D4]">
+              <p className="mt-1 px-1 text-xs font-medium text-[#C32B83] dark:text-[#F7B7D4]">
                 รูปแบบวันที่ไม่ถูกต้อง (ตัวอย่าง 09/12/2569)
               </p>
             )}
@@ -416,18 +437,16 @@ function MasterListContent() {
       </section>
 
       {/* Master List Table */}
-      <section className="dp-glass overflow-hidden rounded-3xl">
+      <section className="dp-glass overflow-hidden rounded-2xl">
         {loading ? (
-          <div className="space-y-3 p-5">
+          <div className="space-y-3 p-5" aria-busy="true">
             {[0, 1, 2, 3, 4].map((i) => (
-              <div key={i} className="dp-skeleton h-12 rounded-2xl" />
+              <div key={i} className="dp-skeleton h-12 rounded-xl" />
             ))}
           </div>
         ) : errorMsg ? (
           <div className="p-8 text-center">
-            <p className="text-sm font-semibold text-[#C32B83] dark:text-[#F7B7D4]">
-              {errorMsg}
-            </p>
+            <p className="text-sm font-semibold text-[#C32B83] dark:text-[#F7B7D4]">{errorMsg}</p>
             <button
               type="button"
               onClick={() => void fetchMasterList()}
@@ -438,11 +457,14 @@ function MasterListContent() {
           </div>
         ) : !data || data.items.length === 0 ? (
           <div className="p-10 text-center">
-            <FileText className="mx-auto h-10 w-10 text-[#5C738D]/60 dark:text-[#9DB2C7]/60" />
-            <h2 className="mt-3 text-sm font-bold text-[#142B46] dark:text-white">
+            <FileText
+              className="mx-auto h-10 w-10 text-[var(--dp-text-muted)] opacity-60"
+              aria-hidden="true"
+            />
+            <h2 className="mt-3 text-sm font-bold text-[var(--dp-text-primary)]">
               ไม่พบเอกสารในทะเบียนเอกสารควบคุม
             </h2>
-            <p className="mt-1 text-xs text-[#5C738D] dark:text-[#9DB2C7]">
+            <p className="mt-1 text-xs text-[var(--dp-text-muted)]">
               {hasActiveFilters
                 ? 'ลองปรับคำค้นหาหรือล้างตัวกรองเพื่อดูรายการทั้งหมด'
                 : 'ยังไม่มีเอกสารที่ประกาศใช้งาน (ACTIVE) ในขณะนี้'}
@@ -450,18 +472,21 @@ function MasterListContent() {
           </div>
         ) : (
           <>
-            <div className="overflow-x-auto">
+            <div className="dp-table-sticky overflow-x-auto">
               <table className="w-full min-w-[920px] border-collapse text-left text-xs sm:text-[13px]">
                 <thead>
-                  <tr
-                    className="border-b border-[var(--dp-glass-border)] text-[11.5px] text-[#39516E] dark:text-[#E8EDF2]"
-                    style={{ backgroundColor: 'var(--dp-table-header)' }}
-                  >
+                  <tr className="border-b border-[var(--dp-glass-border)] text-xs text-[var(--dp-text-secondary)]">
                     <th className="px-4 py-3.5">{renderSortButton('เลขที่เอกสาร', 'docNumber')}</th>
                     <th className="px-4 py-3.5">{renderSortButton('ชื่อเอกสาร', 'title')}</th>
-                    <th className="px-4 py-3.5">{renderSortButton('ครั้งที่แก้ไข (Rev)', 'revisionNo')}</th>
-                    <th className="px-4 py-3.5">{renderSortButton('วันประกาศใช้', 'effectiveDate')}</th>
-                    <th className="px-4 py-3.5">{renderSortButton('ประเภทเอกสารหลัก', 'docType')}</th>
+                    <th className="px-4 py-3.5">
+                      {renderSortButton('ครั้งที่แก้ไข (Rev)', 'revisionNo')}
+                    </th>
+                    <th className="px-4 py-3.5">
+                      {renderSortButton('วันประกาศใช้', 'effectiveDate')}
+                    </th>
+                    <th className="px-4 py-3.5">
+                      {renderSortButton('ประเภทเอกสารหลัก', 'docType')}
+                    </th>
                     <th className="px-4 py-3.5">{renderSortButton('ประเภทย่อย', 'docSubtype')}</th>
                     <th className="px-4 py-3.5">{renderSortButton('หมวดหมู่', 'category')}</th>
                     <th className="px-4 py-3.5 font-bold">แผนกที่มีสำเนาเอกสาร</th>
@@ -479,31 +504,31 @@ function MasterListContent() {
                         <td className="px-4 py-3.5">
                           <Link
                             href={`/documents/${item.id}`}
-                            className="dp-tabular font-bold text-[#0B8E8E] hover:underline dark:text-[#28C8C8]"
+                            className="dp-tabular font-bold text-[var(--dp-accent-strong)] hover:underline"
                           >
                             {item.docNumber}
                           </Link>
                         </td>
-                        <td className="max-w-xs px-4 py-3.5 font-medium text-[#142B46] dark:text-white">
+                        <td className="max-w-xs px-4 py-3.5 font-medium text-[var(--dp-text-primary)]">
                           <Link href={`/documents/${item.id}`} className="hover:underline">
                             {item.title}
                           </Link>
                         </td>
                         <td className="px-4 py-3.5">
-                          <span className="dp-tabular rounded-lg bg-[#142B46]/8 px-2 py-0.5 text-xs font-semibold text-[#142B46] dark:bg-white/10 dark:text-white">
+                          <span className="dp-tabular rounded-lg bg-slate-200/75 px-2 py-0.5 text-xs font-semibold text-[var(--dp-text-primary)] dark:bg-white/10">
                             Rev {item.revisionNo}
                           </span>
                         </td>
-                        <td className="dp-tabular whitespace-nowrap px-4 py-3.5 font-medium text-[#39516E] dark:text-[#E8EDF2]">
+                        <td className="dp-tabular whitespace-nowrap px-4 py-3.5 font-medium text-[var(--dp-text-secondary)]">
                           {effectiveTh}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3.5 text-[#39516E] dark:text-[#E8EDF2]">
+                        <td className="whitespace-nowrap px-4 py-3.5 text-[var(--dp-text-secondary)]">
                           {item.docTypeLabelTh ?? item.docType}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3.5 text-[#5C738D] dark:text-[#9DB2C7]">
+                        <td className="whitespace-nowrap px-4 py-3.5 text-[var(--dp-text-muted)]">
                           {item.docSubtype || '—'}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3.5 text-[#39516E] dark:text-[#E8EDF2]">
+                        <td className="whitespace-nowrap px-4 py-3.5 text-[var(--dp-text-secondary)]">
                           {item.category}
                         </td>
                         <td className="px-4 py-3.5">
@@ -512,14 +537,14 @@ function MasterListContent() {
                               {item.copyDepartments.map((dept) => (
                                 <span
                                   key={dept}
-                                  className="rounded-full border border-[#12A6A0]/35 bg-[#12A6A0]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#0B8E8E] dark:text-[#28C8C8]"
+                                  className="rounded-full border border-[#0D9488]/35 bg-[#0D9488]/10 px-2.5 py-0.5 text-xs font-semibold text-[var(--dp-accent-strong)]"
                                 >
                                   {dept}
                                 </span>
                               ))}
                             </div>
                           ) : (
-                            <span className="text-xs text-[#5C738D] dark:text-[#9DB2C7]">—</span>
+                            <span className="text-xs text-[var(--dp-text-muted)]">—</span>
                           )}
                         </td>
                       </tr>
@@ -529,48 +554,17 @@ function MasterListContent() {
               </table>
             </div>
 
-            {/* Pagination Footer */}
-            <div className="flex flex-col items-center justify-between gap-3 border-t border-[var(--dp-glass-border)] px-4 py-3.5 sm:flex-row">
-              <div className="flex items-center gap-2 text-xs text-[#5C738D] dark:text-[#9DB2C7]">
-                <span className="dp-tabular">
-                  หน้า {data.page} จาก {data.totalPages} (ทั้งหมด {data.total} รายการ)
-                </span>
-                <select
-                  value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value));
-                    setPage(1);
-                  }}
-                  aria-label="จำนวนรายการต่อหน้า"
-                  className="dp-input rounded-xl px-2 py-1 text-xs"
-                >
-                  <option value={20}>20 / หน้า</option>
-                  <option value={50}>50 / หน้า</option>
-                  <option value={100}>100 / หน้า</option>
-                </select>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="dp-glass-subtle inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-semibold text-[#142B46] disabled:opacity-45 dark:text-white"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                  <span>ก่อนหน้า</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={page >= data.totalPages}
-                  onClick={() => setPage((p) => Math.min(data.totalPages, p + 1))}
-                  className="dp-glass-subtle inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-semibold text-[#142B46] disabled:opacity-45 dark:text-white"
-                >
-                  <span>ถัดไป</span>
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
+            <PaginationBar
+              page={data.page}
+              pageSize={pageSize}
+              total={data.total}
+              totalPages={data.totalPages}
+              onPageChange={setPage}
+              onPageSizeChange={(next) => {
+                setPageSize(next);
+                setPage(1);
+              }}
+            />
           </>
         )}
       </section>
@@ -582,9 +576,9 @@ export default function MasterListPage() {
   return (
     <Suspense
       fallback={
-        <div className="dp-glass rounded-3xl p-6">
+        <div className="dp-glass rounded-2xl p-6">
           <div className="dp-skeleton h-10 w-64 rounded-xl" />
-          <div className="dp-skeleton mt-4 h-64 rounded-2xl" />
+          <div className="dp-skeleton mt-4 h-64 rounded-xl" />
         </div>
       }
     >

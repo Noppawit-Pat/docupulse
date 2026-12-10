@@ -150,6 +150,9 @@ export function AppShell({ user, children }: AppShellProps) {
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const userMenuRef = useRef<HTMLDivElement | null>(null);
+  const manualOpenerRef = useRef<HTMLElement | null>(null);
+  const manualCloseBtnRef = useRef<HTMLButtonElement | null>(null);
+  const wasManualOpenRef = useRef(false);
 
   const permissions = useMemo(() => resolveUserPermissions(user), [user]);
   const hasPerm = useCallback(
@@ -208,6 +211,36 @@ export function AppShell({ user, children }: AppShellProps) {
     };
   }, [userMenuOpen]);
 
+  useEffect(() => {
+    if (manualOpen && !wasManualOpenRef.current) {
+      manualOpenerRef.current =
+        typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
+      wasManualOpenRef.current = true;
+      const timer = window.setTimeout(() => {
+        manualCloseBtnRef.current?.focus();
+      }, 10);
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') {
+          setManualOpen(false);
+        }
+      };
+      window.addEventListener('keydown', onKeyDown);
+      return () => {
+        window.clearTimeout(timer);
+        window.removeEventListener('keydown', onKeyDown);
+      };
+    }
+
+    if (!manualOpen && wasManualOpenRef.current) {
+      wasManualOpenRef.current = false;
+      const opener = manualOpenerRef.current;
+      manualOpenerRef.current = null;
+      if (opener && typeof opener.focus === 'function' && document.contains(opener)) {
+        opener.focus();
+      }
+    }
+  }, [manualOpen]);
+
   const handleToggleCollapse = () => {
     setCollapsed((prev) => {
       const next = !prev;
@@ -256,83 +289,94 @@ export function AppShell({ user, children }: AppShellProps) {
 
   return (
     <CurrentUserContext.Provider value={{ user, permissions, hasPerm }}>
-      <div className="dp-canvas flex min-h-screen w-full">
-        {/* Desktop Collapsible Sidebar (>= 1024px) */}
+      <div className="dp-canvas flex min-h-dvh w-full">
+        <a href="#main-content" className="dp-skip-link">
+          ข้ามไปยังเนื้อหาหลัก
+        </a>
+
+        {/* Desktop Collapsible Navigation Rail (>= 1024px) */}
         <aside
           data-testid="desktop-sidebar"
           data-collapsed={collapsed ? 'true' : 'false'}
-          className={`dp-glass sticky top-0 hidden h-screen shrink-0 flex-col justify-between border-r border-[var(--dp-glass-border)] transition-all duration-200 lg:flex ${
-            collapsed ? 'w-[64px] px-2 py-4' : 'w-[225px] px-3.5 py-4'
+          className={`dp-glass sticky top-0 hidden h-dvh shrink-0 flex-col border-y-0 border-l-0 border-r border-[var(--dp-glass-border)] shadow-none transition-all duration-200 lg:flex ${
+            collapsed ? 'w-[68px] px-2 py-4' : 'w-[244px] px-3.5 py-4'
           }`}
         >
           <div className="flex min-h-0 flex-1 flex-col">
             <div
-              className={`flex items-center ${
-                collapsed ? 'justify-center' : 'justify-between px-1'
-              } pb-4`}
+              className={`flex items-center pb-4 ${
+                collapsed ? 'flex-col gap-2.5' : 'justify-between gap-2 px-1'
+              }`}
             >
               <Link href="/" aria-label="หน้าหลัก DocuPulse" className="min-w-0">
                 <DocuPulseLogo collapsed={collapsed} />
               </Link>
+
+              <button
+                type="button"
+                onClick={handleToggleCollapse}
+                aria-label={collapsed ? 'ขยายแถบเมนูด้านข้าง' : 'ยุบแถบเมนูด้านข้าง'}
+                title={collapsed ? 'ขยายแถบเมนูด้านข้าง' : 'ยุบแถบเมนูด้านข้าง'}
+                className="dp-btn-secondary flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[var(--dp-text-secondary)]"
+              >
+                {collapsed ? (
+                  <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <ChevronLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+                )}
+              </button>
             </div>
 
-            <button
-              type="button"
-              onClick={handleToggleCollapse}
-              aria-label={collapsed ? 'ขยายแถบเมนูด้านข้าง' : 'ยุบแถบเมนูด้านข้าง'}
-              title={collapsed ? 'ขยายแถบเมนูด้านข้าง' : 'ยุบแถบเมนูด้านข้าง'}
-              className={`mb-3 flex items-center gap-2 rounded-xl border border-[var(--dp-glass-border)] bg-[var(--dp-glass-subtle)] px-2.5 py-1.5 text-xs font-medium text-[#39516E] transition hover:border-[#12A6A0] hover:text-[#142B46] dark:text-[#E8EDF2] dark:hover:text-white ${
-                collapsed ? 'justify-center' : 'justify-between'
-              }`}
-            >
-              {!collapsed && <span>ยุบแถบเมนู</span>}
-              {collapsed ? (
-                <ChevronRight className="h-4 w-4 shrink-0" />
-              ) : (
-                <ChevronLeft className="h-4 w-4 shrink-0" />
-              )}
-            </button>
-
-            <nav aria-label="เมนูหลัก" className="flex-1 space-y-4 overflow-y-auto pr-0.5">
+            <nav aria-label="เมนูหลัก" className="flex-1 space-y-5 overflow-y-auto pr-0.5">
               {NAV_GROUPS.map((group) => (
                 <div key={group.title}>
                   {!collapsed && (
-                    <p className="mb-1.5 px-2.5 text-[10.5px] font-semibold tracking-wider text-[#5C738D] dark:text-[#9DB2C7]">
+                    <p className="mb-1.5 px-2.5 text-xs font-semibold tracking-wide text-[var(--dp-text-muted)]">
                       {group.title}
                     </p>
                   )}
                   <ul className="space-y-1">
                     {group.items
-                      .filter((item) => !item.requiresPermission || hasPerm(item.requiresPermission))
+                      .filter(
+                        (item) => !item.requiresPermission || hasPerm(item.requiresPermission)
+                      )
                       .map((item) => {
-                      const active = isRouteActive(pathname, item.href);
-                      const Icon = item.icon;
-                      return (
-                        <li key={item.href}>
-                          <Link
-                            href={item.href}
-                            title={item.label}
-                            aria-label={item.label}
-                            className={`group flex items-center rounded-xl py-2 text-[13.5px] font-medium transition ${
-                              collapsed ? 'justify-center px-2' : 'gap-2.5 px-2.5'
-                            } ${
-                              active
-                                ? 'bg-[#12A6A0]/15 font-semibold text-[#0B8E8E] ring-1 ring-[#12A6A0]/35 dark:bg-[#12A6A0]/25 dark:text-[#28C8C8]'
-                                : 'text-[#39516E] hover:bg-[var(--dp-surface-hover)] hover:text-[#142B46] dark:text-[#E8EDF2] dark:hover:text-white'
-                            }`}
-                          >
-                            <Icon
-                              className={`h-[18px] w-[18px] shrink-0 ${
+                        const active = isRouteActive(pathname, item.href);
+                        const Icon = item.icon;
+                        return (
+                          <li key={item.href}>
+                            <Link
+                              href={item.href}
+                              title={item.label}
+                              aria-label={item.label}
+                              aria-current={active ? 'page' : undefined}
+                              className={`group relative flex items-center rounded-xl py-2.5 text-[13.5px] font-medium transition ${
+                                collapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
+                              } ${
                                 active
-                                  ? 'text-[#12A6A0] dark:text-[#28C8C8]'
-                                  : 'text-[#5C738D] group-hover:text-[#12A6A0] dark:text-[#9DB2C7]'
+                                  ? 'bg-[#0D9488]/12 font-semibold text-[var(--dp-accent-strong)] ring-1 ring-[#0D9488]/30 dark:bg-[#14B8A6]/18 dark:ring-[#2DD4BF]/35'
+                                  : 'text-[var(--dp-text-secondary)] hover:bg-[var(--dp-surface-hover)] hover:text-[var(--dp-text-primary)]'
                               }`}
-                            />
-                            {!collapsed && <span className="truncate">{item.label}</span>}
-                          </Link>
-                        </li>
-                      );
-                    })}
+                            >
+                              {active && !collapsed && (
+                                <span
+                                  aria-hidden="true"
+                                  className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-[var(--dp-accent)]"
+                                />
+                              )}
+                              <Icon
+                                className={`h-[18px] w-[18px] shrink-0 ${
+                                  active
+                                    ? 'text-[var(--dp-accent)]'
+                                    : 'text-[var(--dp-text-muted)] group-hover:text-[var(--dp-accent)]'
+                                }`}
+                                aria-hidden="true"
+                              />
+                              {!collapsed && <span className="truncate">{item.label}</span>}
+                            </Link>
+                          </li>
+                        );
+                      })}
                   </ul>
                 </div>
               ))}
@@ -343,9 +387,9 @@ export function AppShell({ user, children }: AppShellProps) {
         {/* Main Content Column */}
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Persistent Top Command Bar */}
-          <header className="dp-glass sticky top-0 z-30 border-b border-[var(--dp-glass-border)] px-4 py-2.5 sm:px-6">
-            <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
-              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <header className="dp-header-glass sticky top-0 z-30 border-b px-4 py-2.5 sm:px-6">
+            <div className="mx-auto flex min-h-[42px] max-w-7xl items-center justify-between gap-3">
+              <div className="flex min-w-0 flex-1 items-center gap-3">
                 <Link href="/" className="lg:hidden" aria-label="หน้าหลัก">
                   <DocuPulseLogo showText={false} size="sm" />
                 </Link>
@@ -354,13 +398,13 @@ export function AppShell({ user, children }: AppShellProps) {
                   type="button"
                   onClick={() => setSearchOpen(true)}
                   aria-label="ค้นหาเอกสารทั่วทั้งระบบ (Ctrl + K)"
-                  className="dp-input flex w-full max-w-md items-center justify-between gap-2 rounded-2xl px-3.5 py-2 text-left text-xs sm:text-sm"
+                  className="dp-input flex w-full max-w-md items-center justify-between gap-2 rounded-xl px-3.5 py-2 text-left text-xs sm:text-sm"
                 >
-                  <span className="flex min-w-0 items-center gap-2 text-[#5C738D] dark:text-[#9DB2C7]">
-                    <Search className="h-4 w-4 shrink-0 text-[#12A6A0]" />
+                  <span className="flex min-w-0 items-center gap-2 text-[var(--dp-text-muted)]">
+                    <Search className="h-4 w-4 shrink-0 text-[var(--dp-accent)]" aria-hidden="true" />
                     <span className="truncate">ค้นหาเอกสาร เลขที่ ชื่อ หรือ พ.ศ....</span>
                   </span>
-                  <kbd className="hidden rounded-lg border border-[var(--dp-glass-border)] bg-[var(--dp-glass-subtle)] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#5C738D] sm:inline-block dark:text-[#9DB2C7]">
+                  <kbd className="hidden rounded-lg border border-[var(--dp-glass-border)] bg-[var(--dp-glass-subtle)] px-2 py-0.5 text-xs font-semibold text-[var(--dp-text-muted)] sm:inline-block">
                     Ctrl + K
                   </kbd>
                 </button>
@@ -370,9 +414,9 @@ export function AppShell({ user, children }: AppShellProps) {
                 {canCreateDoc && (
                   <Link
                     href="/documents/new"
-                    className="dp-btn-primary hidden items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold sm:inline-flex"
+                    className="dp-btn-primary hidden items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold sm:inline-flex"
                   >
-                    <Plus className="h-4 w-4" />
+                    <Plus className="h-4 w-4" aria-hidden="true" />
                     <span>สร้างเอกสารใหม่</span>
                   </Link>
                 )}
@@ -386,16 +430,16 @@ export function AppShell({ user, children }: AppShellProps) {
                       : 'สลับโหมดสีเป็น Light Mode'
                   }
                   title={theme === 'light' ? 'สลับเป็น Dark Mode' : 'สลับเป็น Light Mode'}
-                  className="dp-glass-subtle inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-[#142B46] transition hover:border-[#12A6A0] dark:text-white"
+                  className="dp-btn-secondary inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold"
                 >
                   {theme === 'light' ? (
                     <>
-                      <Moon className="h-4 w-4 text-[#142B46]" />
+                      <Moon className="h-4 w-4" aria-hidden="true" />
                       <span className="hidden md:inline">Dark Mode</span>
                     </>
                   ) : (
                     <>
-                      <Sun className="h-4 w-4 text-[#28C8C8]" />
+                      <Sun className="h-4 w-4 text-[var(--dp-accent-strong)]" aria-hidden="true" />
                       <span className="hidden md:inline">Light Mode</span>
                     </>
                   )}
@@ -409,27 +453,28 @@ export function AppShell({ user, children }: AppShellProps) {
                     aria-haspopup="menu"
                     aria-expanded={userMenuOpen}
                     aria-label="เมนูผู้ใช้งาน"
-                    className={`dp-glass-subtle inline-flex items-center gap-2 rounded-xl px-2.5 py-1.5 transition hover:border-[#12A6A0] sm:px-3 ${
+                    className={`dp-btn-secondary inline-flex items-center gap-2 rounded-xl px-2.5 py-1.5 sm:px-3 ${
                       userMenuOpen || isAdminRouteActive
-                        ? 'border-[#12A6A0] ring-2 ring-[#12A6A0]/20'
+                        ? 'border-[var(--dp-accent)] ring-2 ring-[#0D9488]/20'
                         : ''
                     }`}
                   >
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#12A6A0]/15 text-[#0B8E8E] dark:bg-[#12A6A0]/25 dark:text-[#28C8C8]">
-                      <User className="h-4 w-4" />
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#0D9488]/15 text-[var(--dp-accent-strong)] dark:bg-[#14B8A6]/20">
+                      <User className="h-4 w-4" aria-hidden="true" />
                     </span>
                     <div className="hidden text-left leading-tight sm:block">
-                      <div className="max-w-[140px] truncate text-xs font-semibold text-[#142B46] dark:text-white">
+                      <div className="max-w-[140px] truncate text-xs font-semibold text-[var(--dp-text-primary)]">
                         {user.fullName}
                       </div>
-                      <div className="text-[10.5px] font-medium text-[#0B8E8E] dark:text-[#28C8C8]">
+                      <div className="text-xs font-medium text-[var(--dp-accent-strong)]">
                         {user.roleName ?? user.role}
                       </div>
                     </div>
                     <ChevronDown
-                      className={`h-4 w-4 shrink-0 text-[#5C738D] transition-transform duration-150 dark:text-[#9DB2C7] ${
-                        userMenuOpen ? 'rotate-180 text-[#12A6A0]' : ''
+                      className={`h-4 w-4 shrink-0 text-[var(--dp-text-muted)] transition-transform duration-150 ${
+                        userMenuOpen ? 'rotate-180 text-[var(--dp-accent)]' : ''
                       }`}
+                      aria-hidden="true"
                     />
                   </button>
 
@@ -438,17 +483,17 @@ export function AppShell({ user, children }: AppShellProps) {
                       role="menu"
                       aria-label="เมนูผู้ใช้งาน"
                       data-testid="user-menu-dropdown"
-                      className="dp-glass-elevated absolute right-0 top-full z-50 mt-2 w-64 origin-top-right rounded-2xl p-2 shadow-xl"
+                      className="dp-glass-elevated absolute right-0 top-full z-50 mt-2 w-64 origin-top-right rounded-2xl p-2"
                     >
                       <div className="rounded-xl bg-[var(--dp-glass-subtle)] px-3 py-2.5">
-                        <div className="truncate text-xs font-bold text-[#142B46] dark:text-white">
+                        <div className="truncate text-xs font-bold text-[var(--dp-text-primary)]">
                           {user.fullName}
                         </div>
-                        <div className="mt-0.5 truncate text-[11px] text-[#5C738D] dark:text-[#9DB2C7]">
+                        <div className="mt-0.5 truncate text-xs text-[var(--dp-text-muted)]">
                           @{user.username}
                           {user.department ? ` · ${user.department}` : ''}
                         </div>
-                        <span className="mt-1.5 inline-flex items-center rounded-md bg-[#12A6A0]/15 px-2 py-0.5 text-[10.5px] font-semibold text-[#0B8E8E] dark:bg-[#12A6A0]/25 dark:text-[#28C8C8]">
+                        <span className="mt-1.5 inline-flex items-center rounded-md bg-[#0D9488]/12 px-2 py-0.5 text-xs font-semibold text-[var(--dp-accent-strong)] dark:bg-[#14B8A6]/20">
                           {user.roleName ?? user.role}
                         </span>
                       </div>
@@ -461,16 +506,16 @@ export function AppShell({ user, children }: AppShellProps) {
                             setUserMenuOpen(false);
                             setChangePasswordOpen(true);
                           }}
-                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium text-[#39516E] transition hover:bg-[var(--dp-surface-hover)] hover:text-[#142B46] dark:text-[#E8EDF2] dark:hover:text-white"
+                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium text-[var(--dp-text-secondary)] transition hover:bg-[var(--dp-surface-hover)] hover:text-[var(--dp-text-primary)]"
                         >
-                          <KeyRound className="h-4 w-4 shrink-0 text-[#12A6A0]" />
+                          <KeyRound className="h-4 w-4 shrink-0 text-[var(--dp-accent)]" aria-hidden="true" />
                           <span>เปลี่ยนรหัสผ่าน</span>
                         </button>
                       </div>
 
                       {adminLinks.length > 0 && (
                         <div className="mt-1.5 border-t border-[var(--dp-glass-border)] pt-1.5">
-                          <p className="px-3 py-1 text-[10.5px] font-semibold tracking-wider text-[#5C738D] dark:text-[#9DB2C7]">
+                          <p className="px-3 py-1 text-xs font-semibold text-[var(--dp-text-muted)]">
                             ผู้ดูแลระบบ
                           </p>
                           <div className="space-y-0.5">
@@ -485,11 +530,11 @@ export function AppShell({ user, children }: AppShellProps) {
                                   onClick={() => setUserMenuOpen(false)}
                                   className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium transition ${
                                     active
-                                      ? 'bg-[#12A6A0]/15 font-semibold text-[#0B8E8E] ring-1 ring-[#12A6A0]/35 dark:bg-[#12A6A0]/25 dark:text-[#28C8C8]'
-                                      : 'text-[#39516E] hover:bg-[var(--dp-surface-hover)] hover:text-[#142B46] dark:text-[#E8EDF2] dark:hover:text-white'
+                                      ? 'bg-[#0D9488]/12 font-semibold text-[var(--dp-accent-strong)] ring-1 ring-[#0D9488]/30 dark:bg-[#14B8A6]/20'
+                                      : 'text-[var(--dp-text-secondary)] hover:bg-[var(--dp-surface-hover)] hover:text-[var(--dp-text-primary)]'
                                   }`}
                                 >
-                                  <Icon className="h-4 w-4 shrink-0" />
+                                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                                   <span className="truncate">{item.label}</span>
                                 </Link>
                               );
@@ -506,9 +551,9 @@ export function AppShell({ user, children }: AppShellProps) {
                             setUserMenuOpen(false);
                             setManualOpen(true);
                           }}
-                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium text-[#39516E] transition hover:bg-[var(--dp-surface-hover)] hover:text-[#142B46] dark:text-[#E8EDF2] dark:hover:text-white"
+                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium text-[var(--dp-text-secondary)] transition hover:bg-[var(--dp-surface-hover)] hover:text-[var(--dp-text-primary)]"
                         >
-                          <HelpCircle className="h-4 w-4 shrink-0 text-[#2E6BC6] dark:text-[#68A2F7]" />
+                          <HelpCircle className="h-4 w-4 shrink-0 text-[#2563EB] dark:text-blue-400" aria-hidden="true" />
                           <span>คู่มือการใช้งานย่อ</span>
                         </button>
                       </div>
@@ -524,7 +569,7 @@ export function AppShell({ user, children }: AppShellProps) {
                           }}
                           className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-semibold text-[#C32B83] transition hover:bg-[#C32B83]/10 disabled:opacity-50 dark:text-[#F7B7D4] dark:hover:bg-[#C32B83]/20"
                         >
-                          <LogOut className="h-4 w-4 shrink-0" />
+                          <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
                           <span>ออกจากระบบ</span>
                         </button>
                       </div>
@@ -536,7 +581,11 @@ export function AppShell({ user, children }: AppShellProps) {
           </header>
 
           {/* Main View Container */}
-          <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-28 pt-5 sm:px-6 lg:pb-10">
+          <main
+            id="main-content"
+            tabIndex={-1}
+            className="mx-auto w-full max-w-7xl flex-1 px-4 pb-28 pt-5 focus:outline-none sm:px-6 lg:pb-10"
+          >
             {children}
           </main>
         </div>
@@ -544,29 +593,27 @@ export function AppShell({ user, children }: AppShellProps) {
         {/* Mobile Floating Glass Bottom Dock (< 1024px) */}
         <nav
           aria-label="แถบนำทางมือถือ"
-          className="dp-glass-elevated fixed bottom-3 left-3 right-3 z-40 flex items-center justify-around rounded-2xl px-2 py-2 lg:hidden"
+          className="dp-glass-elevated fixed bottom-3 left-3 right-3 z-40 flex items-center justify-around rounded-2xl px-2 py-1.5 lg:hidden"
         >
           <Link
             href="/"
-            className={`flex flex-col items-center gap-0.5 rounded-xl px-2.5 py-1 text-[11px] font-medium ${
-              pathname === '/'
-                ? 'text-[#0B8E8E] dark:text-[#28C8C8]'
-                : 'text-[#5C738D] dark:text-[#9DB2C7]'
+            className={`flex min-h-[44px] min-w-[52px] flex-col items-center justify-center gap-0.5 rounded-xl px-2.5 py-1 text-xs font-medium ${
+              pathname === '/' ? 'text-[var(--dp-accent-strong)]' : 'text-[var(--dp-text-muted)]'
             }`}
           >
-            <LayoutDashboard className="h-5 w-5" />
+            <LayoutDashboard className="h-5 w-5" aria-hidden="true" />
             <span>หน้าหลัก</span>
           </Link>
 
           <Link
             href="/master-list"
-            className={`flex flex-col items-center gap-0.5 rounded-xl px-2.5 py-1 text-[11px] font-medium ${
+            className={`flex min-h-[44px] min-w-[52px] flex-col items-center justify-center gap-0.5 rounded-xl px-2.5 py-1 text-xs font-medium ${
               isRouteActive(pathname, '/master-list')
-                ? 'text-[#0B8E8E] dark:text-[#28C8C8]'
-                : 'text-[#5C738D] dark:text-[#9DB2C7]'
+                ? 'text-[var(--dp-accent-strong)]'
+                : 'text-[var(--dp-text-muted)]'
             }`}
           >
-            <BookOpenCheck className="h-5 w-5" />
+            <BookOpenCheck className="h-5 w-5" aria-hidden="true" />
             <span>ทะเบียน</span>
           </Link>
 
@@ -576,7 +623,7 @@ export function AppShell({ user, children }: AppShellProps) {
               aria-label="สร้างเอกสารใหม่"
               className="dp-btn-primary -mt-5 flex h-12 w-12 items-center justify-center rounded-2xl shadow-lg"
             >
-              <Plus className="h-6 w-6" />
+              <Plus className="h-6 w-6" aria-hidden="true" />
             </Link>
           ) : (
             <button
@@ -585,19 +632,19 @@ export function AppShell({ user, children }: AppShellProps) {
               aria-label="ค้นหาเอกสาร"
               className="dp-btn-primary -mt-5 flex h-12 w-12 items-center justify-center rounded-2xl shadow-lg"
             >
-              <Search className="h-5 w-5" />
+              <Search className="h-5 w-5" aria-hidden="true" />
             </button>
           )}
 
           <Link
             href="/review-due"
-            className={`flex flex-col items-center gap-0.5 rounded-xl px-2.5 py-1 text-[11px] font-medium ${
+            className={`flex min-h-[44px] min-w-[52px] flex-col items-center justify-center gap-0.5 rounded-xl px-2.5 py-1 text-xs font-medium ${
               isRouteActive(pathname, '/review-due')
-                ? 'text-[#0B8E8E] dark:text-[#28C8C8]'
-                : 'text-[#5C738D] dark:text-[#9DB2C7]'
+                ? 'text-[var(--dp-accent-strong)]'
+                : 'text-[var(--dp-text-muted)]'
             }`}
           >
-            <BellRing className="h-5 w-5" />
+            <BellRing className="h-5 w-5" aria-hidden="true" />
             <span>ทบทวน</span>
           </Link>
 
@@ -605,9 +652,9 @@ export function AppShell({ user, children }: AppShellProps) {
             type="button"
             onClick={() => setMobileMenuOpen(true)}
             aria-label="เมนูทั้งหมด"
-            className="flex flex-col items-center gap-0.5 rounded-xl px-2.5 py-1 text-[11px] font-medium text-[#5C738D] dark:text-[#9DB2C7]"
+            className="flex min-h-[44px] min-w-[52px] flex-col items-center justify-center gap-0.5 rounded-xl px-2.5 py-1 text-xs font-medium text-[var(--dp-text-muted)]"
           >
-            <Menu className="h-5 w-5" />
+            <Menu className="h-5 w-5" aria-hidden="true" />
             <span>เมนู</span>
           </button>
         </nav>
@@ -624,14 +671,12 @@ export function AppShell({ user, children }: AppShellProps) {
               aria-modal="true"
               aria-label="เมนูระบบควบคุมเอกสารทั้งหมด"
               onClick={(e) => e.stopPropagation()}
-              className="dp-glass-elevated max-h-[82vh] w-full overflow-y-auto rounded-t-3xl p-5"
+              className="dp-glass-elevated max-h-[82dvh] w-full overflow-y-auto rounded-t-2xl p-5"
             >
               <div className="mb-4 flex items-center justify-between">
                 <div>
-                  <p className="text-sm font-bold text-[#142B46] dark:text-white">
-                    {user.fullName}
-                  </p>
-                  <p className="text-xs text-[#0B8E8E] dark:text-[#28C8C8]">
+                  <p className="text-sm font-bold text-[var(--dp-text-primary)]">{user.fullName}</p>
+                  <p className="text-xs text-[var(--dp-accent-strong)]">
                     {user.roleName ?? user.role}
                   </p>
                 </div>
@@ -639,47 +684,49 @@ export function AppShell({ user, children }: AppShellProps) {
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
                   aria-label="ปิดเมนู"
-                  className="rounded-xl p-2 text-[#5C738D] hover:bg-[#142B46]/5 dark:text-[#9DB2C7]"
+                  className="rounded-xl p-2 text-[var(--dp-text-muted)] hover:bg-[var(--dp-surface-hover)]"
                 >
-                  <X className="h-5 w-5" />
+                  <X className="h-5 w-5" aria-hidden="true" />
                 </button>
               </div>
 
               <div className="space-y-4">
                 {NAV_GROUPS.map((group) => (
                   <div key={group.title}>
-                    <p className="mb-1.5 text-[11px] font-semibold text-[#5C738D] dark:text-[#9DB2C7]">
+                    <p className="mb-1.5 text-xs font-semibold text-[var(--dp-text-muted)]">
                       {group.title}
                     </p>
                     <div className="grid grid-cols-2 gap-2">
                       {group.items
-                        .filter((item) => !item.requiresPermission || hasPerm(item.requiresPermission))
+                        .filter(
+                          (item) => !item.requiresPermission || hasPerm(item.requiresPermission)
+                        )
                         .map((item) => {
-                        const Icon = item.icon;
-                        const active = isRouteActive(pathname, item.href);
-                        return (
-                          <Link
-                            key={item.href}
-                            href={item.href}
-                            onClick={() => setMobileMenuOpen(false)}
-                            className={`flex items-center gap-2 rounded-2xl border px-3 py-2.5 text-xs font-semibold ${
-                              active
-                                ? 'border-[#12A6A0] bg-[#12A6A0]/15 text-[#0B8E8E] dark:text-[#28C8C8]'
-                                : 'border-[var(--dp-glass-border)] bg-[var(--dp-glass-subtle)] text-[#142B46] dark:text-white'
-                            }`}
-                          >
-                            <Icon className="h-4 w-4 shrink-0 text-[#12A6A0]" />
-                            <span className="truncate">{item.label}</span>
-                          </Link>
-                        );
-                      })}
+                          const Icon = item.icon;
+                          const active = isRouteActive(pathname, item.href);
+                          return (
+                            <Link
+                              key={item.href}
+                              href={item.href}
+                              onClick={() => setMobileMenuOpen(false)}
+                              className={`flex min-h-[44px] items-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold ${
+                                active
+                                  ? 'border-[var(--dp-accent)] bg-[#0D9488]/12 text-[var(--dp-accent-strong)]'
+                                  : 'border-[var(--dp-glass-border)] bg-[var(--dp-glass-subtle)] text-[var(--dp-text-primary)]'
+                              }`}
+                            >
+                              <Icon className="h-4 w-4 shrink-0 text-[var(--dp-accent)]" aria-hidden="true" />
+                              <span className="truncate">{item.label}</span>
+                            </Link>
+                          );
+                        })}
                     </div>
                   </div>
                 ))}
 
                 {adminLinks.length > 0 && (
                   <div>
-                    <p className="mb-1.5 text-[11px] font-semibold text-[#5C738D] dark:text-[#9DB2C7]">
+                    <p className="mb-1.5 text-xs font-semibold text-[var(--dp-text-muted)]">
                       ผู้ดูแลระบบ
                     </p>
                     <div className="grid grid-cols-2 gap-2">
@@ -690,9 +737,9 @@ export function AppShell({ user, children }: AppShellProps) {
                             key={item.href}
                             href={item.href}
                             onClick={() => setMobileMenuOpen(false)}
-                            className="flex items-center gap-2 rounded-2xl border border-[var(--dp-glass-border)] bg-[var(--dp-glass-subtle)] px-3 py-2.5 text-xs font-semibold text-[#142B46] dark:text-white"
+                            className="flex min-h-[44px] items-center gap-2 rounded-xl border border-[var(--dp-glass-border)] bg-[var(--dp-glass-subtle)] px-3 py-2.5 text-xs font-semibold text-[var(--dp-text-primary)]"
                           >
-                            <Icon className="h-4 w-4 shrink-0 text-[#2E6BC6]" />
+                            <Icon className="h-4 w-4 shrink-0 text-[#2563EB] dark:text-blue-400" aria-hidden="true" />
                             <span className="truncate">{item.label}</span>
                           </Link>
                         );
@@ -708,9 +755,9 @@ export function AppShell({ user, children }: AppShellProps) {
                       setMobileMenuOpen(false);
                       setChangePasswordOpen(true);
                     }}
-                    className="dp-glass-subtle flex flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold text-[#142B46] dark:text-white"
+                    className="dp-btn-secondary flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold"
                   >
-                    <KeyRound className="h-4 w-4 text-[#12A6A0]" />
+                    <KeyRound className="h-4 w-4 text-[var(--dp-accent)]" aria-hidden="true" />
                     <span>เปลี่ยนรหัสผ่าน</span>
                   </button>
                   <button
@@ -719,18 +766,18 @@ export function AppShell({ user, children }: AppShellProps) {
                       setMobileMenuOpen(false);
                       setManualOpen(true);
                     }}
-                    className="dp-glass-subtle flex flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold text-[#142B46] dark:text-white"
+                    className="dp-btn-secondary flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold"
                   >
-                    <HelpCircle className="h-4 w-4 text-[#2E6BC6]" />
+                    <HelpCircle className="h-4 w-4 text-[#2563EB] dark:text-blue-400" aria-hidden="true" />
                     <span>คู่มือการใช้งานย่อ</span>
                   </button>
                   <button
                     type="button"
                     onClick={handleLogout}
                     disabled={loggingOut}
-                    className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#C32B83]/35 bg-[#F7B7D4]/25 px-4 py-2.5 text-xs font-semibold text-[#C32B83] dark:text-[#F7B7D4]"
+                    className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#C32B83]/35 bg-[#F7B7D4]/25 px-4 py-2.5 text-xs font-semibold text-[#C32B83] dark:text-[#F7B7D4]"
                   >
-                    <LogOut className="h-4 w-4" />
+                    <LogOut className="h-4 w-4" aria-hidden="true" />
                     <span>ออกจากระบบ</span>
                   </button>
                 </div>
@@ -751,33 +798,34 @@ export function AppShell({ user, children }: AppShellProps) {
               aria-modal="true"
               aria-label="คู่มือการใช้งานย่อ DocuPulse"
               onClick={(e) => e.stopPropagation()}
-              className="dp-glass-elevated max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-3xl p-6"
+              className="dp-glass-elevated max-h-[85dvh] w-full max-w-2xl overflow-y-auto rounded-2xl p-6"
             >
               <div className="flex items-start justify-between gap-4 border-b border-[var(--dp-glass-border)] pb-4">
                 <div className="flex items-center gap-3">
-                  <DocuPulseLogo showSubtitle={false} size="sm" />
+                  <DocuPulseLogo showText={false} showSubtitle={false} size="sm" />
                   <div>
-                    <h2 className="text-base font-bold text-[#142B46] dark:text-white">
+                    <h2 className="text-base font-bold text-[var(--dp-text-primary)]">
                       คู่มือการใช้งานย่อ
                     </h2>
-                    <p className="text-xs text-[#5C738D] dark:text-[#9DB2C7]">
+                    <p className="text-xs text-[var(--dp-text-muted)]">
                       ระบบควบคุมเอกสารคุณภาพห้องปฏิบัติการ (DocuPulse)
                     </p>
                   </div>
                 </div>
                 <button
+                  ref={manualCloseBtnRef}
                   type="button"
                   onClick={() => setManualOpen(false)}
                   aria-label="ปิดคู่มือ"
-                  className="rounded-xl p-1.5 text-[#5C738D] hover:bg-[#142B46]/5 dark:text-[#9DB2C7]"
+                  className="rounded-xl p-1.5 text-[var(--dp-text-muted)] hover:bg-[var(--dp-surface-hover)]"
                 >
-                  <X className="h-5 w-5" />
+                  <X className="h-5 w-5" aria-hidden="true" />
                 </button>
               </div>
 
-              <div className="mt-4 space-y-4 text-sm text-[#39516E] dark:text-[#E8EDF2]">
-                <div className="dp-glass-subtle rounded-2xl p-4">
-                  <h3 className="font-bold text-[#142B46] dark:text-white">
+              <div className="mt-4 space-y-3 text-sm text-[var(--dp-text-secondary)]">
+                <div className="dp-glass-subtle rounded-xl p-4">
+                  <h3 className="font-bold text-[var(--dp-text-primary)]">
                     1. วงจรชีวิตเอกสาร 9 สถานะ
                   </h3>
                   <p className="mt-1 text-xs leading-relaxed">
@@ -786,20 +834,20 @@ export function AppShell({ user, children }: AppShellProps) {
                   </p>
                 </div>
 
-                <div className="dp-glass-subtle rounded-2xl p-4">
-                  <h3 className="font-bold text-[#142B46] dark:text-white">
+                <div className="dp-glass-subtle rounded-xl p-4">
+                  <h3 className="font-bold text-[var(--dp-text-primary)]">
                     2. การค้นหาทะเบียนเอกสารและวันที่ พ.ศ.
                   </h3>
                   <p className="mt-1 text-xs leading-relaxed">
-                    กด <kbd className="rounded border px-1.5 py-0.5 text-[11px]">Ctrl + K</kbd>{' '}
+                    กด <kbd className="rounded border px-1.5 py-0.5 text-xs">Ctrl + K</kbd>{' '}
                     ได้จากทุกหน้าเพื่อค้นหาเลขที่เอกสาร ชื่อเอกสาร หมวดหมู่ หรือวันที่ พ.ศ. (เช่น{' '}
                     <span className="dp-tabular font-semibold">09/12/2569</span> หรือ{' '}
                     <span className="dp-tabular font-semibold">2569</span>)
                   </p>
                 </div>
 
-                <div className="dp-glass-subtle rounded-2xl p-4">
-                  <h3 className="font-bold text-[#142B46] dark:text-white">
+                <div className="dp-glass-subtle rounded-xl p-4">
+                  <h3 className="font-bold text-[var(--dp-text-primary)]">
                     3. การรับทราบเอกสารและสำเนาควบคุม
                   </h3>
                   <p className="mt-1 text-xs leading-relaxed">
@@ -808,8 +856,8 @@ export function AppShell({ user, children }: AppShellProps) {
                   </p>
                 </div>
 
-                <div className="dp-glass-subtle rounded-2xl p-4">
-                  <h3 className="font-bold text-[#142B46] dark:text-white">
+                <div className="dp-glass-subtle rounded-xl p-4">
+                  <h3 className="font-bold text-[var(--dp-text-primary)]">
                     4. ความปลอดภัยของไฟล์ความลับ
                   </h3>
                   <p className="mt-1 text-xs leading-relaxed">

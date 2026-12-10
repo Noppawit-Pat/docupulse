@@ -194,7 +194,7 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-5">
-      <section className="dp-glass rounded-3xl p-5 sm:p-6">
+      <section className="dp-glass rounded-2xl p-5 sm:p-6">
         <p className="text-xs font-semibold text-[#0B8E8E] dark:text-[#28C8C8]">
           System Settings, Atomic Backup & Quick Manual
         </p>
@@ -208,7 +208,7 @@ export default function SettingsPage() {
       </section>
 
       {canManageSettings && (
-        <section className="dp-glass rounded-3xl p-5 sm:p-6">
+        <section className="dp-glass rounded-2xl p-5 sm:p-6">
           {loading ? (
             <TableSkeleton rows={4} />
           ) : errorMsg ? (
@@ -314,7 +314,7 @@ export default function SettingsPage() {
       )}
 
       {canExportBackup && (
-        <section className="dp-glass rounded-3xl p-5 sm:p-6">
+        <section className="dp-glass rounded-2xl p-5 sm:p-6">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
             <div>
               <h2 className="flex items-center gap-2 text-sm font-bold text-[#142B46] dark:text-white">
@@ -351,7 +351,7 @@ export default function SettingsPage() {
                 ดาวน์โหลดแล้ว: {lastBackupInfo.filename}
               </div>
               {lastBackupInfo.sha256 && (
-                <div className="dp-tabular mt-0.5 break-all font-mono text-[11px] text-[#5C738D] dark:text-[#9DB2C7]">
+                <div className="dp-tabular mt-0.5 break-all font-mono text-xs text-[#5C738D] dark:text-[#9DB2C7]">
                   SHA-256: {lastBackupInfo.sha256}
                 </div>
               )}
@@ -361,7 +361,7 @@ export default function SettingsPage() {
       )}
 
       {/* Built-in Thai Quick Manual */}
-      <section className="dp-glass rounded-3xl p-5 sm:p-6">
+      <section className="dp-glass rounded-2xl p-5 sm:p-6">
         <h2 className="flex items-center gap-2 text-sm font-bold text-[#142B46] dark:text-white">
           <BookOpen className="h-5 w-5 text-[#2E6BC6]" />
           <span>คู่มือการใช้งานย่อสำหรับผู้ดูแลระบบและผู้ใช้งาน</span>

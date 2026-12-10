@@ -275,7 +275,7 @@ export function DocumentForm({
             } ${mode === 'edit' && initialValues?.isRevision ? 'cursor-not-allowed opacity-65' : ''}`}
           />
           {fieldErrors.docNumber && (
-            <p className="mt-1 px-1 text-[11.5px] font-medium text-[#C32B83] dark:text-[#F7B7D4]">
+            <p className="mt-1 px-1 text-xs font-medium text-[#C32B83] dark:text-[#F7B7D4]">
               {fieldErrors.docNumber}
             </p>
           )}
@@ -299,7 +299,7 @@ export function DocumentForm({
             }`}
           />
           {fieldErrors.title && (
-            <p className="mt-1 px-1 text-[11.5px] font-medium text-[#C32B83] dark:text-[#F7B7D4]">
+            <p className="mt-1 px-1 text-xs font-medium text-[#C32B83] dark:text-[#F7B7D4]">
               {fieldErrors.title}
             </p>
           )}
@@ -327,7 +327,7 @@ export function DocumentForm({
             ))}
           </select>
           {fieldErrors.docType && (
-            <p className="mt-1 px-1 text-[11.5px] font-medium text-[#C32B83] dark:text-[#F7B7D4]">
+            <p className="mt-1 px-1 text-xs font-medium text-[#C32B83] dark:text-[#F7B7D4]">
               {fieldErrors.docType}
             </p>
           )}
@@ -357,7 +357,7 @@ export function DocumentForm({
               ))}
             </select>
             {fieldErrors.docSubtype && (
-              <p className="mt-1 px-1 text-[11.5px] font-medium text-[#C32B83] dark:text-[#F7B7D4]">
+              <p className="mt-1 px-1 text-xs font-medium text-[#C32B83] dark:text-[#F7B7D4]">
                 {fieldErrors.docSubtype}
               </p>
             )}
@@ -386,7 +386,7 @@ export function DocumentForm({
             ))}
           </select>
           {fieldErrors.category && (
-            <p className="mt-1 px-1 text-[11.5px] font-medium text-[#C32B83] dark:text-[#F7B7D4]">
+            <p className="mt-1 px-1 text-xs font-medium text-[#C32B83] dark:text-[#F7B7D4]">
               {fieldErrors.category}
             </p>
           )}
@@ -459,7 +459,7 @@ export function DocumentForm({
               )}
             </div>
             {fileError && (
-              <p className="mt-1 px-1 text-[11.5px] font-medium text-[#C32B83] dark:text-[#F7B7D4]">
+              <p className="mt-1 px-1 text-xs font-medium text-[#C32B83] dark:text-[#F7B7D4]">
                 {fileError}
               </p>
             )}

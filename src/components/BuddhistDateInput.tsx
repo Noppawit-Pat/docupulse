@@ -207,7 +207,7 @@ function BuddhistCalendarPopover({
         {THAI_WEEKDAYS.map((wd) => (
           <div
             key={wd}
-            className="py-1 text-[10.5px] font-bold text-[#5C738D] dark:text-[#9DB2C7]"
+            className="py-1 text-xs font-bold text-[#5C738D] dark:text-[#9DB2C7]"
           >
             {wd}
           </div>
@@ -253,14 +253,14 @@ function BuddhistCalendarPopover({
         <button
           type="button"
           onClick={() => handleDaySelect(todayIso)}
-          className="rounded-lg px-2.5 py-1 text-[11.5px] font-semibold text-[#0B8E8E] hover:bg-[#12A6A0]/10 dark:text-[#28C8C8]"
+          className="rounded-lg px-2.5 py-1 text-xs font-semibold text-[#0B8E8E] hover:bg-[#12A6A0]/10 dark:text-[#28C8C8]"
         >
           วันนี้
         </button>
         <button
           type="button"
           onClick={() => handleDaySelect('')}
-          className="rounded-lg px-2.5 py-1 text-[11.5px] font-semibold text-[#5C738D] hover:bg-[#C32B83]/10 hover:text-[#C32B83] dark:text-[#9DB2C7] dark:hover:text-[#F7B7D4]"
+          className="rounded-lg px-2.5 py-1 text-xs font-semibold text-[#5C738D] hover:bg-[#C32B83]/10 hover:text-[#C32B83] dark:text-[#9DB2C7] dark:hover:text-[#F7B7D4]"
         >
           ล้างค่า
         </button>
@@ -403,7 +403,7 @@ export function BuddhistDateInput({
             activeError ? 'border-[#C32B83]' : ''
           } ${disabled ? 'cursor-not-allowed opacity-65' : ''}`}
         />
-        <span className="pointer-events-none absolute right-3 rounded-lg bg-[#142B46]/8 px-2 py-0.5 text-[10.5px] font-bold text-[#39516E] dark:bg-white/10 dark:text-[#9DB2C7]">
+        <span className="pointer-events-none absolute right-3 rounded-lg bg-[#142B46]/8 px-2 py-0.5 text-xs font-bold text-[#39516E] dark:bg-white/10 dark:text-[#9DB2C7]">
           พ.ศ.
         </span>
 
@@ -419,11 +419,11 @@ export function BuddhistDateInput({
       </div>
 
       {activeError ? (
-        <p className="mt-1 px-1 text-[11.5px] font-medium text-[#C32B83] dark:text-[#F7B7D4]">
+        <p className="mt-1 px-1 text-xs font-medium text-[#C32B83] dark:text-[#F7B7D4]">
           {activeError}
         </p>
       ) : helperText ? (
-        <p className="mt-1 px-1 text-[11px] text-[#5C738D] dark:text-[#9DB2C7]">{helperText}</p>
+        <p className="mt-1 px-1 text-xs text-[#5C738D] dark:text-[#9DB2C7]">{helperText}</p>
       ) : null}
     </div>
   );

@@ -328,7 +328,7 @@ function InProgressContent() {
   return (
     <div className="space-y-5">
       {/* Header Card */}
-      <section className="dp-glass rounded-3xl p-5 sm:p-6">
+      <section className="dp-glass rounded-2xl p-5 sm:p-6">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <p className="text-xs font-semibold text-[#0B8E8E] dark:text-[#28C8C8]">
@@ -375,7 +375,7 @@ function InProgressContent() {
           >
             <span>ทั้งหมดก่อนใช้งาน</span>
             <span
-              className={`dp-tabular rounded-full px-1.5 py-0.5 text-[10.5px] font-bold ${
+              className={`dp-tabular rounded-full px-1.5 py-0.5 text-xs font-bold ${
                 selectedStatus === ''
                   ? 'bg-white/25 text-white dark:bg-[#091728]/20 dark:text-[#091728]'
                   : 'bg-[#142B46]/8 text-[#142B46] dark:bg-white/10 dark:text-white'
@@ -405,7 +405,7 @@ function InProgressContent() {
               >
                 <span>{STATUS_LABELS_TH[st]}</span>
                 <span
-                  className={`dp-tabular rounded-full px-1.5 py-0.5 text-[10.5px] font-bold ${
+                  className={`dp-tabular rounded-full px-1.5 py-0.5 text-xs font-bold ${
                     active
                       ? 'bg-white/25 text-white dark:bg-[#091728]/20 dark:text-[#091728]'
                       : st === 'REJECTED' && count > 0
@@ -422,7 +422,7 @@ function InProgressContent() {
       </section>
 
       {/* Filters & Results */}
-      <section className="dp-glass overflow-hidden rounded-3xl">
+      <section className="dp-glass overflow-hidden rounded-2xl">
         <div className="border-b border-[var(--dp-glass-border)] p-4 sm:px-5">
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
             <div className="relative sm:col-span-6">
@@ -532,7 +532,7 @@ function InProgressContent() {
         ) : (
           <>
             {/* Desktop Table */}
-            <div className="hidden overflow-x-auto md:block">
+            <div className="dp-table-sticky hidden overflow-x-auto md:block">
               <table className="w-full text-left text-sm">
                 <thead style={{ backgroundColor: 'var(--dp-table-header)' }}>
                   <tr className="text-xs font-semibold text-[#39516E] dark:text-[#9DB2C7]">
@@ -559,7 +559,7 @@ function InProgressContent() {
                           >
                             {doc.docNumber}
                           </Link>
-                          <div className="dp-tabular text-[11px] font-semibold text-[#5C738D] dark:text-[#9DB2C7]">
+                          <div className="dp-tabular text-xs font-semibold text-[#5C738D] dark:text-[#9DB2C7]">
                             Rev {doc.revisionNo}
                           </div>
                         </td>
@@ -570,7 +570,7 @@ function InProgressContent() {
                           >
                             {doc.title}
                           </Link>
-                          <p className="mt-0.5 text-[11px] text-[#5C738D] dark:text-[#9DB2C7]">
+                          <p className="mt-0.5 text-xs text-[#5C738D] dark:text-[#9DB2C7]">
                             {doc.docTypeLabelTh ?? doc.docType}
                             {doc.docSubtype ? ` · ${doc.docSubtype}` : ''} · {doc.category}
                           </p>
@@ -580,19 +580,19 @@ function InProgressContent() {
                         </td>
                         <td className="px-4 py-3.5">
                           <span
-                            className={`inline-block rounded-xl border px-2.5 py-1 text-[11.5px] font-semibold ${TONE_BADGE_CLASSES[guidance.tone]}`}
+                            className={`inline-block rounded-xl border px-2.5 py-1 text-xs font-semibold ${TONE_BADGE_CLASSES[guidance.tone]}`}
                           >
                             {guidance.hintText}
                           </span>
                           {guidance.detailNote && (
-                            <p className="mt-1 line-clamp-1 text-[11px] text-[#C32B83] dark:text-[#F7B7D4]">
+                            <p className="mt-1 line-clamp-1 text-xs text-[#C32B83] dark:text-[#F7B7D4]">
                               เหตุผล: {guidance.detailNote}
                             </p>
                           )}
                         </td>
                         <td className="px-4 py-3.5 text-xs text-[#39516E] dark:text-[#E8EDF2]">
                           <div className="font-medium">{doc.recordedByName}</div>
-                          <div className="dp-tabular text-[11px] text-[#5C738D] dark:text-[#9DB2C7]">
+                          <div className="dp-tabular text-xs text-[#5C738D] dark:text-[#9DB2C7]">
                             {doc.lastEditedAtTh}
                           </div>
                         </td>
@@ -635,19 +635,19 @@ function InProgressContent() {
 
                     <div className="space-y-1">
                       <span
-                        className={`inline-block rounded-xl border px-2.5 py-1 text-[11.5px] font-semibold ${TONE_BADGE_CLASSES[guidance.tone]}`}
+                        className={`inline-block rounded-xl border px-2.5 py-1 text-xs font-semibold ${TONE_BADGE_CLASSES[guidance.tone]}`}
                       >
                         {guidance.hintText}
                       </span>
                       {guidance.detailNote && (
-                        <p className="text-[11px] text-[#C32B83] dark:text-[#F7B7D4]">
+                        <p className="text-xs text-[#C32B83] dark:text-[#F7B7D4]">
                           เหตุผล: {guidance.detailNote}
                         </p>
                       )}
                     </div>
 
                     <div className="flex items-center justify-between pt-1">
-                      <span className="dp-tabular text-[11px] text-[#5C738D] dark:text-[#9DB2C7]">
+                      <span className="dp-tabular text-xs text-[#5C738D] dark:text-[#9DB2C7]">
                         {doc.recordedByName} · {doc.lastEditedAtTh}
                       </span>
                       <Link
@@ -685,7 +685,7 @@ export default function InProgressDocumentsPage() {
   return (
     <Suspense
       fallback={
-        <div className="dp-glass rounded-3xl p-5">
+        <div className="dp-glass rounded-2xl p-5">
           <TableSkeleton rows={6} />
         </div>
       }

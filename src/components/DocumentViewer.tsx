@@ -302,7 +302,7 @@ export function DocumentViewer({
     return (
       <section
         aria-label="ข้อมูลการทำลายเอกสาร"
-        className="dp-glass rounded-3xl border border-[#C32B83]/35 p-6"
+        className="dp-glass rounded-2xl border border-[#C32B83]/35 p-6"
       >
         <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#C32B83]/15 text-[#C32B83] dark:text-[#F7B7D4]">
@@ -334,7 +334,7 @@ export function DocumentViewer({
             </div>
             <div className="sm:col-span-2">
               <dt className="font-semibold text-[#5C738D] dark:text-[#9DB2C7]">ค่าแฮชไฟล์ (SHA-256)</dt>
-              <dd className="dp-tabular mt-0.5 break-all font-mono text-[11px] text-[#39516E] dark:text-[#E8EDF2]">
+              <dd className="dp-tabular mt-0.5 break-all font-mono text-xs text-[#39516E] dark:text-[#E8EDF2]">
                 {destructionMeta.fileSha256 || '—'}
               </dd>
             </div>
@@ -353,7 +353,7 @@ export function DocumentViewer({
   }
 
   return (
-    <section className="dp-glass overflow-hidden rounded-3xl">
+    <section className="dp-glass overflow-hidden rounded-2xl">
       {/* Viewer Action Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--dp-glass-border)] px-5 py-3.5">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -363,7 +363,7 @@ export function DocumentViewer({
               ตัวแสดงผลเอกสารปลอดภัยภายในระบบ
             </h3>
             {fetched?.originalFileName && (
-              <p className="truncate text-[11px] text-[#5C738D] dark:text-[#9DB2C7]">
+              <p className="truncate text-xs text-[#5C738D] dark:text-[#9DB2C7]">
                 {fetched.originalFileName}
               </p>
             )}
@@ -612,7 +612,7 @@ export function DocumentViewer({
                           </tbody>
                         </table>
                         {currentSheet.truncated && (
-                          <p className="border-t border-[var(--dp-glass-border)] bg-[var(--dp-glass-subtle)] px-3 py-2 text-[11px] text-[#5C738D] dark:text-[#9DB2C7]">
+                          <p className="border-t border-[var(--dp-glass-border)] bg-[var(--dp-glass-subtle)] px-3 py-2 text-xs text-[#5C738D] dark:text-[#9DB2C7]">
                             แสดงตัวอย่างเฉพาะ 500 แถวแรกของชีตนี้
                           </p>
                         )}

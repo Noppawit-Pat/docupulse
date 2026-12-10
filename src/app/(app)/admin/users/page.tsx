@@ -331,7 +331,7 @@ export default function AdminUsersPage() {
 
   return (
     <div className="space-y-5">
-      <section className="dp-glass flex flex-col justify-between gap-4 rounded-3xl p-5 sm:flex-row sm:items-center sm:p-6">
+      <section className="dp-glass flex flex-col justify-between gap-4 rounded-2xl p-5 sm:flex-row sm:items-center sm:p-6">
         <div>
           <p className="text-xs font-semibold text-[#0B8E8E] dark:text-[#28C8C8]">
             User Management · Dynamic Roles & Download Access Control
@@ -355,7 +355,7 @@ export default function AdminUsersPage() {
         </button>
       </section>
 
-      <section className="dp-glass rounded-3xl p-4 sm:p-5">
+      <section className="dp-glass rounded-2xl p-4 sm:p-5">
         <div className="grid gap-3 md:grid-cols-12">
           <div className="relative md:col-span-6">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5C738D]" />
@@ -399,7 +399,7 @@ export default function AdminUsersPage() {
         </div>
       </section>
 
-      <section className="dp-glass overflow-hidden rounded-3xl">
+      <section className="dp-glass overflow-hidden rounded-2xl">
         {loading ? (
           <TableSkeleton />
         ) : errorMsg ? (
@@ -409,11 +409,11 @@ export default function AdminUsersPage() {
             ไม่พบผู้ใช้งานที่ตรงกับเงื่อนไข
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="dp-table-sticky overflow-x-auto">
             <table className="w-full min-w-[920px] border-collapse text-left text-xs sm:text-[13px]">
               <thead>
                 <tr
-                  className="border-b border-[var(--dp-glass-border)] text-[11.5px] font-bold text-[#39516E] dark:text-[#E8EDF2]"
+                  className="border-b border-[var(--dp-glass-border)] text-xs font-bold text-[#39516E] dark:text-[#E8EDF2]"
                   style={{ backgroundColor: 'var(--dp-table-header)' }}
                 >
                   <th className="px-4 py-3.5">ชื่อผู้ใช้งาน</th>
@@ -440,7 +440,7 @@ export default function AdminUsersPage() {
                       </td>
                       <td className="px-4 py-3.5 text-[#5C738D] dark:text-[#9DB2C7]">
                         <div>{u.department || '—'}</div>
-                        {u.email && <div className="text-[11px]">{u.email}</div>}
+                        {u.email && <div className="text-xs">{u.email}</div>}
                       </td>
                       <td className="px-4 py-3.5">
                         <span className="rounded-xl border border-[#12A6A0]/35 bg-[#12A6A0]/10 px-2.5 py-0.5 text-xs font-semibold text-[#0B8E8E] dark:text-[#28C8C8]">
@@ -457,7 +457,7 @@ export default function AdminUsersPage() {
                               u.canDownload ? 'ปิดสิทธิ์ดาวน์โหลดแล้ว' : 'เปิดสิทธิ์ดาวน์โหลดแล้ว'
                             )
                           }
-                          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                          className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold transition ${
                             u.canDownload
                               ? 'border-[#12A6A0]/45 bg-[#12A6A0]/15 text-[#0B8E8E] dark:text-[#28C8C8]'
                               : 'border-[#C32B83]/35 bg-[#F7B7D4]/20 text-[#C32B83] dark:text-[#F7B7D4]'
@@ -469,7 +469,7 @@ export default function AdminUsersPage() {
                       <td className="px-4 py-3.5">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span
-                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                            className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                               u.isActive
                                 ? 'bg-[#12A6A0]/15 text-[#0B8E8E] dark:text-[#28C8C8]'
                                 : 'bg-[#142B46]/10 text-[#5C738D] dark:bg-white/10 dark:text-[#9DB2C7]'
@@ -478,7 +478,7 @@ export default function AdminUsersPage() {
                             {u.isActive ? 'ใช้งานอยู่' : 'ระงับ'}
                           </span>
                           {isLocked && (
-                            <span className="rounded-full bg-[#C32B83]/15 px-2 py-0.5 text-[10.5px] font-bold text-[#C32B83]">
+                            <span className="rounded-full bg-[#C32B83]/15 px-2 py-0.5 text-xs font-bold text-[#C32B83]">
                               ล็อกชั่วคราว
                             </span>
                           )}
@@ -551,7 +551,7 @@ export default function AdminUsersPage() {
             role="dialog"
             aria-modal="true"
             onClick={(e) => e.stopPropagation()}
-            className="dp-glass-elevated w-full max-w-lg rounded-3xl p-6"
+            className="dp-glass-elevated w-full max-w-lg rounded-2xl p-6"
           >
             <div className="flex items-center justify-between border-b border-[var(--dp-glass-border)] pb-3">
               <h2 className="text-base font-bold text-[#142B46] dark:text-white">
@@ -722,7 +722,7 @@ export default function AdminUsersPage() {
                     onChange={(e) => setPassword(e.target.value)}
                     className="dp-input w-full rounded-2xl px-3.5 py-2 text-sm"
                   />
-                  <p className="mt-1.5 text-[11px] text-[#5C738D] dark:text-[#9DB2C7]">
+                  <p className="mt-1.5 text-xs text-[#5C738D] dark:text-[#9DB2C7]">
                     เซสชันเดิมของผู้ใช้งานจะถูกยกเลิกทันที และระบบจะบังคับเปลี่ยนรหัสผ่านเมื่อเข้าสู่ระบบครั้งถัดไป
                   </p>
                 </div>
@@ -760,7 +760,7 @@ export default function AdminUsersPage() {
             aria-modal="true"
             aria-label="ยืนยันการลบบัญชีผู้ใช้งาน"
             onClick={(e) => e.stopPropagation()}
-            className="dp-glass-elevated w-full max-w-md rounded-3xl p-6"
+            className="dp-glass-elevated w-full max-w-md rounded-2xl p-6"
           >
             <div className="flex items-center justify-between border-b border-[var(--dp-glass-border)] pb-3">
               <h2 className="text-base font-bold text-[#142B46] dark:text-white">

@@ -87,7 +87,7 @@ export default function ReadsPage() {
 
   return (
     <div className="space-y-5">
-      <section className="dp-glass rounded-3xl p-5 sm:p-6">
+      <section className="dp-glass rounded-2xl p-5 sm:p-6">
         <p className="text-xs font-semibold text-[#0B8E8E] dark:text-[#28C8C8]">
           Read & Acknowledgement Audit
         </p>
@@ -102,7 +102,7 @@ export default function ReadsPage() {
         </p>
       </section>
 
-      <section className="dp-glass rounded-3xl p-4 sm:p-5">
+      <section className="dp-glass rounded-2xl p-4 sm:p-5">
         <div className="grid gap-3 md:grid-cols-12">
           <div className="relative md:col-span-5">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5C738D]" />
@@ -181,7 +181,7 @@ export default function ReadsPage() {
         </div>
       </section>
 
-      <section className="dp-glass overflow-hidden rounded-3xl">
+      <section className="dp-glass overflow-hidden rounded-2xl">
         {loading ? (
           <TableSkeleton />
         ) : errorMsg ? (
@@ -192,11 +192,11 @@ export default function ReadsPage() {
           </div>
         ) : (
           <>
-            <div className="overflow-x-auto">
+            <div className="dp-table-sticky overflow-x-auto">
               <table className="w-full min-w-[780px] border-collapse text-left text-xs sm:text-[13px]">
                 <thead>
                   <tr
-                    className="border-b border-[var(--dp-glass-border)] text-[11.5px] font-bold text-[#39516E] dark:text-[#E8EDF2]"
+                    className="border-b border-[var(--dp-glass-border)] text-xs font-bold text-[#39516E] dark:text-[#E8EDF2]"
                     style={{ backgroundColor: 'var(--dp-table-header)' }}
                   >
                     <th className="px-4 py-3.5">วัน-เวลา (พ.ศ.)</th>
@@ -232,7 +232,7 @@ export default function ReadsPage() {
                       </td>
                       <td className="px-4 py-3.5">
                         <span
-                          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                          className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
                             item.actionType === 'ACKNOWLEDGE'
                               ? 'border-[#12A6A0]/45 bg-[#12A6A0]/15 text-[#0B8E8E] dark:text-[#28C8C8]'
                               : 'border-[#2E6BC6]/35 bg-[#2E6BC6]/10 text-[#2E6BC6] dark:text-[#9FC2FA]'
