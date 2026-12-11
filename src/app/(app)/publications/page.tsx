@@ -17,7 +17,7 @@ import {
 import type { PublicDocumentRevision } from '@/lib/workflow';
 
 export default function PublicationsPage() {
-  const { hasPerm } = useCurrentUser();
+  const { hasPerm, refreshNavCounts } = useCurrentUser();
   const { t } = useLanguage();
   const { showToast } = useToast();
 
@@ -153,6 +153,7 @@ export default function PublicationsPage() {
         variant: 'success',
       });
       setSelectedDoc(null);
+      void refreshNavCounts();
       await loadApprovedDocs();
     } catch {
       setModalError(

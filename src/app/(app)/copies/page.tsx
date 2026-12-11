@@ -61,7 +61,7 @@ interface ActiveDocumentOption {
 
 function CopiesContent() {
   const searchParams = useSearchParams();
-  const { hasPerm } = useCurrentUser();
+  const { hasPerm, refreshNavCounts } = useCurrentUser();
   const { t } = useLanguage();
   const { showToast } = useToast();
   const canManage = hasPerm('copies:manage');
@@ -261,6 +261,7 @@ function CopiesContent() {
       setDepartmentOrLocation('');
       setRecipientName('');
       setNotes('');
+      void refreshNavCounts();
       await loadCopies();
     } catch {
       setFormError(
@@ -293,6 +294,7 @@ function CopiesContent() {
           : t('บันทึกเรียกคืน/ยกเลิกสำเนาแล้ว', 'Copy marked as recalled / inactive'),
         variant: 'success',
       });
+      void refreshNavCounts();
       await loadCopies();
     } catch {
       showToast({

@@ -24,7 +24,7 @@ import { DEFAULT_APP_SETTINGS, type DocType } from '@/lib/domain';
 import type { PublicDocumentRevision } from '@/lib/workflow';
 
 export default function CancellationsPage() {
-  const { hasPerm } = useCurrentUser();
+  const { hasPerm, refreshNavCounts } = useCurrentUser();
   const { t } = useLanguage();
   const { showToast } = useToast();
 
@@ -161,6 +161,7 @@ export default function CancellationsPage() {
       });
       setDestroyTarget(null);
       setDestroyNotes('');
+      void refreshNavCounts();
       await loadData();
     } catch {
       setModalError(

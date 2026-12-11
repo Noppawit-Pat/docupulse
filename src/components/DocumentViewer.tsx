@@ -14,6 +14,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { useCurrentUser } from '@/components/AppShell';
 import { useLanguage } from '@/components/LanguageProvider';
 import { useToast } from '@/components/ToastProvider';
 import type { PreviewPayload, PreviewSheet } from '@/lib/preview';
@@ -97,6 +98,7 @@ export function DocumentViewer({
   onAcknowledged,
   refreshKey = 0,
 }: DocumentViewerProps) {
+  const { refreshNavCounts } = useCurrentUser();
   const { t } = useLanguage();
   const { showToast } = useToast();
 
@@ -301,6 +303,7 @@ export function DocumentViewer({
         ),
         variant: 'success',
       });
+      void refreshNavCounts();
       onAcknowledged?.();
     } catch {
       showToast({

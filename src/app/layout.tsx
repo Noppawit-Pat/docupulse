@@ -8,6 +8,14 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'DocuPulse — ระบบควบคุมเอกสารคุณภาพ',
   description: 'Quality Document Control System สำหรับห้องปฏิบัติการทางการแพทย์',
+  icons: {
+    icon: [
+      { url: '/icon.svg', type: 'image/svg+xml' },
+      { url: '/favicon.ico', sizes: '32x32' },
+    ],
+    shortcut: ['/favicon.ico'],
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+  },
 };
 
 export const viewport: Viewport = {

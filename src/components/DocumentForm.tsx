@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { FileUp, Save, X } from 'lucide-react';
+import { useCurrentUser } from '@/components/AppShell';
 import { BuddhistDateInput } from '@/components/BuddhistDateInput';
 import { useLanguage } from '@/components/LanguageProvider';
 import { useToast } from '@/components/ToastProvider';
@@ -71,6 +72,7 @@ export function DocumentForm({
   onCancel,
 }: DocumentFormProps) {
   const router = useRouter();
+  const { refreshNavCounts } = useCurrentUser();
   const { locale, t } = useLanguage();
   const { showToast } = useToast();
 
@@ -261,6 +263,7 @@ export function DocumentForm({
         variant: 'success',
       });
 
+      void refreshNavCounts();
       if (onSuccess) {
         onSuccess(savedDoc);
       } else {

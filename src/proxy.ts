@@ -40,7 +40,7 @@ export const config = {
   matcher: [
     {
       source:
-        '/((?!api(?:/|$)|_next/static|_next/image|favicon\\.ico|fonts/|theme-init\\.js|pdf\\.worker\\.min\\.mjs).*)',
+        '/((?!api(?:/|$)|_next/static|_next/image|favicon\\.ico|icon\\.svg|apple-touch-icon\\.png|fonts/|theme-init\\.js|pdf\\.worker\\.min\\.mjs).*)',
       missing: [
         { type: 'header', key: 'next-router-prefetch' },
         { type: 'header', key: 'purpose', value: 'prefetch' },

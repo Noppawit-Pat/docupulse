@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AppShell } from '../src/components/AppShell';
+import { AppShell, useCurrentUser } from '../src/components/AppShell';
 import { LanguageProvider } from '../src/components/LanguageProvider';
 import { StatusPill } from '../src/components/StatusPill';
 import { ThemeProvider } from '../src/components/ThemeProvider';
@@ -1348,5 +1348,162 @@ describe('DocuPulse UI shell: Light default, theme toggle, collapsible sidebar, 
     );
     expect(dashboardSrc).not.toContain('border-t-2');
     expect(dashboardSrc).not.toContain('border-l-4');
+  });
+
+  it('renders RBAC-scoped sidebar document count badges, collapsed tooltips, mobile drawer badges, and refreshes counts via /api/nav-counts', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (String(url).includes('/api/nav-counts')) {
+        return {
+          ok: true,
+          json: async () => ({
+            counts: {
+              masterList: 13,
+              inProgress: 5,
+              reviewDue: 2,
+              reviewDueOverdue: 1,
+              publications: 1,
+              revisions: 1000,
+              copies: 0,
+              reads: 10,
+              cancellations: 3,
+            },
+          }),
+        };
+      }
+      return { ok: true, json: async () => ({}) };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    function RefreshTrigger() {
+      const { refreshNavCounts } = useCurrentUser();
+      return (
+        <button type="button" onClick={() => void refreshNavCounts()}>
+          RefreshCountsNow
+        </button>
+      );
+    }
+
+    const { rerender } = render(
+      <LanguageProvider>
+        <ThemeProvider>
+          <ToastProvider>
+            <AppShell
+              user={{
+                id: '1',
+                username: 'admin',
+                fullName: 'Admin User',
+                role: 'ADMIN',
+                canDownload: true,
+                mustChangePassword: false,
+              }}
+              initialNavCounts={{
+                masterList: 12,
+                inProgress: 4,
+                reviewDue: 2,
+                reviewDueOverdue: 1,
+                publications: 1,
+                revisions: 1000,
+                copies: 0,
+                reads: 9,
+                cancellations: 3,
+              }}
+            >
+              <RefreshTrigger />
+            </AppShell>
+          </ToastProvider>
+        </ThemeProvider>
+      </LanguageProvider>
+    );
+
+    const sidebar = screen.getByTestId('desktop-sidebar');
+    expect(within(sidebar).getByTestId('nav-count-masterList')).toHaveTextContent('12');
+    expect(within(sidebar).getByTestId('nav-count-inProgress')).toHaveTextContent('4');
+    expect(within(sidebar).getByTestId('nav-count-reviewDue')).toHaveTextContent('2');
+    expect(within(sidebar).getByTestId('nav-count-publications')).toHaveTextContent('1');
+    expect(within(sidebar).getByTestId('nav-count-revisions')).toHaveTextContent('999+');
+    expect(within(sidebar).getByTestId('nav-count-copies')).toHaveTextContent('0');
+    expect(within(sidebar).getByTestId('nav-count-reads')).toHaveTextContent('9');
+    expect(within(sidebar).getByTestId('nav-count-cancellations')).toHaveTextContent('3');
+    expect(screen.getByTestId('mobile-bar-review-due-count')).toHaveTextContent('2');
+
+    // Mobile drawer shows badges
+    fireEvent.click(screen.getByRole('button', { name: /เมนูทั้งหมด/i }));
+    const drawer = screen.getByRole('dialog', { name: /เมนูระบบควบคุมเอกสารทั้งหมด/i });
+    expect(within(drawer).getByTestId('mobile-nav-count-masterList')).toHaveTextContent('12');
+    expect(within(drawer).getByTestId('mobile-nav-count-copies')).toHaveTextContent('0');
+    fireEvent.click(within(drawer).getByRole('button', { name: /ปิดเมนู/i }));
+
+    // Trigger live refresh via refreshNavCounts
+    fireEvent.click(screen.getByRole('button', { name: 'RefreshCountsNow' }));
+    await waitFor(() => {
+      expect(within(sidebar).getByTestId('nav-count-masterList')).toHaveTextContent('13');
+      expect(within(sidebar).getByTestId('nav-count-inProgress')).toHaveTextContent('5');
+      expect(within(sidebar).getByTestId('nav-count-reads')).toHaveTextContent('10');
+    });
+
+    // Collapsed sidebar hides inline numeric pills and includes counts in link title
+    fireEvent.click(screen.getByRole('button', { name: /ยุบ|ขยาย/i }));
+    expect(sidebar.querySelector('[data-testid="nav-count-masterList"]')).toBeNull();
+    expect(sidebar.querySelector('a[href="/master-list"]')).toHaveAttribute(
+      'title',
+      'ทะเบียนเอกสาร (13)'
+    );
+
+    // Uncollapse and verify VIEWER only receives permitted badge counts
+    fireEvent.click(screen.getByRole('button', { name: /ยุบ|ขยาย/i }));
+    rerender(
+      <LanguageProvider>
+        <ThemeProvider>
+          <ToastProvider>
+            <AppShell
+              user={{
+                id: '2',
+                username: 'viewer',
+                fullName: 'Lab Viewer',
+                role: 'VIEWER',
+                canDownload: false,
+                mustChangePassword: false,
+              }}
+              initialNavCounts={{
+                masterList: 12,
+                reviewDue: 2,
+                reviewDueOverdue: 0,
+                reads: 1,
+              }}
+            >
+              <div>Viewer Body</div>
+            </AppShell>
+          </ToastProvider>
+        </ThemeProvider>
+      </LanguageProvider>
+    );
+
+    expect(within(sidebar).getByTestId('nav-count-masterList')).toHaveTextContent('12');
+    expect(within(sidebar).getByTestId('nav-count-reviewDue')).toHaveTextContent('2');
+    expect(within(sidebar).getByTestId('nav-count-reads')).toHaveTextContent('1');
+    expect(within(sidebar).queryByTestId('nav-count-publications')).toBeNull();
+    expect(within(sidebar).queryByTestId('nav-count-revisions')).toBeNull();
+    expect(within(sidebar).queryByTestId('nav-count-copies')).toBeNull();
+    expect(within(sidebar).queryByTestId('nav-count-cancellations')).toBeNull();
+  });
+
+  it('ships valid browser tab favicon/icon assets and wires metadata.icons in RootLayout', () => {
+    const publicDir = path.join(process.cwd(), 'public');
+    const iconSvg = readFileSync(path.join(publicDir, 'icon.svg'), 'utf8');
+    expect(iconSvg).toContain('<svg');
+    expect(iconSvg).toContain('#2DD4BF');
+
+    const faviconBuf = readFileSync(path.join(publicDir, 'favicon.ico'));
+    expect(faviconBuf.subarray(0, 4).equals(Buffer.from([0x00, 0x00, 0x01, 0x00]))).toBe(true);
+
+    const appleBuf = readFileSync(path.join(publicDir, 'apple-touch-icon.png'));
+    expect(
+      appleBuf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+    ).toBe(true);
+
+    const layoutSrc = readFileSync(path.join(process.cwd(), 'src', 'app', 'layout.tsx'), 'utf8');
+    expect(layoutSrc).toContain('/icon.svg');
+    expect(layoutSrc).toContain('/favicon.ico');
+    expect(layoutSrc).toContain('/apple-touch-icon.png');
   });
 });

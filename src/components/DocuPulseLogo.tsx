@@ -22,7 +22,7 @@ export function DocuPulseLogo({
   size = 'md',
 }: DocuPulseLogoProps) {
   return (
-    <div className="inline-flex items-center gap-2.5 select-none">
+    <div className="flex min-w-0 max-w-full items-center gap-2.5 select-none">
       <svg
         viewBox="0 0 40 40"
         fill="none"

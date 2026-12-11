@@ -10,17 +10,19 @@ import { GET as docDetailGet, PATCH as docDetailPatch } from '../src/app/api/doc
 import { POST as revisePost } from '../src/app/api/documents/[id]/revise/route';
 import { POST as transitionPost } from '../src/app/api/documents/[id]/transition/route';
 import { GET as documentsGet, POST as documentsPost } from '../src/app/api/documents/route';
+import { GET as navCountsGet } from '../src/app/api/nav-counts/route';
 import { GET as revisionsGet } from '../src/app/api/revisions/route';
 import { closeDb, ensureDatabaseReady, getDb } from '../src/db';
 import {
   auditLogs,
   controlledCopies,
+  documentReadLogs,
   documentRevisions,
   documentWorkflowLogs,
   users,
 } from '../src/db/schema';
 import { seedInitialUsersIfEmpty } from '../src/db/seed';
-import { queryDocuments } from '../src/lib/documents-query';
+import { getSidebarNavCounts, queryDocuments } from '../src/lib/documents-query';
 import { DEFAULT_ROLE_PERMISSIONS, DOC_TYPES } from '../src/lib/domain';
 import { createRevisionFromActive, transitionDocumentRevision, WorkflowError } from '../src/lib/workflow';
 
@@ -1553,5 +1555,248 @@ describe('9-state workflow, atomic publish, copy recall, Master List query, and 
     expect(groupedBody.items.map((i) => i.docNumber)).toEqual(['SD-PRE-001']);
     expect(groupedBody.statusCounts?.DRAFT).toBe(1);
     expect(groupedBody.statusCounts?.ACTIVE).toBe(2);
+  });
+
+  it('computes RBAC-scoped sidebar nav counts via getSidebarNavCounts and GET /api/nav-counts', async () => {
+    const { dir, db, admin, approver, editor, viewer } = await setupAndAuthenticateUsers();
+
+    const unauthRes = await navCountsGet(new Request('http://localhost:3000/api/nav-counts'));
+    expect(unauthRes.status).toBe(401);
+
+    const nowIso = new Date().toISOString();
+    await db.insert(documentRevisions).values([
+      {
+        id: 'nc-active-overdue',
+        docNumber: 'QM-NC-001',
+        title: 'Active Overdue',
+        revisionNo: '01',
+        docType: 'QM',
+        docSubtype: null,
+        category: 'Management',
+        status: 'ACTIVE',
+        recordedById: editor.user.id,
+        recordedByName: editor.user.fullName,
+        recordedAt: nowIso,
+        effectiveDate: '2024-01-01',
+        nextReviewDate: '2025-01-01',
+        lastEditedById: editor.user.id,
+        lastEditedByName: editor.user.fullName,
+        lastEditedAt: nowIso,
+      },
+      {
+        id: 'nc-active-ok',
+        docNumber: 'PM-NC-002',
+        title: 'Active Not Due',
+        revisionNo: '00',
+        docType: 'PM',
+        docSubtype: null,
+        category: 'Management',
+        status: 'ACTIVE',
+        recordedById: editor.user.id,
+        recordedByName: editor.user.fullName,
+        recordedAt: nowIso,
+        effectiveDate: '2026-12-01',
+        nextReviewDate: '2099-01-01',
+        lastEditedById: editor.user.id,
+        lastEditedByName: editor.user.fullName,
+        lastEditedAt: nowIso,
+      },
+      {
+        id: 'nc-draft',
+        docNumber: 'WI-NC-003',
+        title: 'Draft Doc',
+        revisionNo: '00',
+        docType: 'WI',
+        docSubtype: null,
+        category: 'Hematology',
+        status: 'DRAFT',
+        recordedById: editor.user.id,
+        recordedByName: editor.user.fullName,
+        recordedAt: nowIso,
+        effectiveDate: '2026-12-10',
+        nextReviewDate: '2027-12-10',
+        lastEditedById: editor.user.id,
+        lastEditedByName: editor.user.fullName,
+        lastEditedAt: nowIso,
+      },
+      {
+        id: 'nc-approved',
+        docNumber: 'SD-NC-004',
+        title: 'Approved Doc',
+        revisionNo: '00',
+        docType: 'SD',
+        docSubtype: 'PI',
+        category: 'Hematology',
+        status: 'APPROVED',
+        recordedById: editor.user.id,
+        recordedByName: editor.user.fullName,
+        recordedAt: nowIso,
+        effectiveDate: '2026-12-10',
+        nextReviewDate: '2027-12-10',
+        lastEditedById: approver.user.id,
+        lastEditedByName: approver.user.fullName,
+        lastEditedAt: nowIso,
+      },
+      {
+        id: 'nc-cancelled',
+        docNumber: 'FM-NC-005',
+        title: 'Cancelled Doc',
+        revisionNo: '00',
+        docType: 'FM',
+        docSubtype: 'R',
+        category: 'Chemistry',
+        status: 'CANCELLED',
+        recordedById: editor.user.id,
+        recordedByName: editor.user.fullName,
+        recordedAt: nowIso,
+        effectiveDate: '2025-01-01',
+        nextReviewDate: '2026-01-01',
+        lastEditedById: admin.user.id,
+        lastEditedByName: admin.user.fullName,
+        lastEditedAt: nowIso,
+        cancelledAt: nowIso,
+      },
+      {
+        id: 'nc-destroyed',
+        docNumber: 'FM-NC-006',
+        title: 'Destroyed Doc',
+        revisionNo: '00',
+        docType: 'FM',
+        docSubtype: 'R',
+        category: 'Chemistry',
+        status: 'DESTROYED',
+        recordedById: editor.user.id,
+        recordedByName: editor.user.fullName,
+        recordedAt: nowIso,
+        effectiveDate: '2020-01-01',
+        nextReviewDate: '2021-01-01',
+        lastEditedById: admin.user.id,
+        lastEditedByName: admin.user.fullName,
+        lastEditedAt: nowIso,
+        cancelledAt: nowIso,
+        destroyedAt: nowIso,
+      },
+    ]);
+
+    await db.insert(controlledCopies).values([
+      {
+        id: 'nc-copy-1',
+        revisionId: 'nc-active-overdue',
+        copyNumber: 'CP-01',
+        copyCount: 1,
+        departmentOrLocation: 'Chemistry',
+        recipientName: 'User A',
+        copiedAt: '2026-12-10',
+        recordedById: admin.user.id,
+        notes: null,
+        isActive: true,
+        createdAt: nowIso,
+      },
+      {
+        id: 'nc-copy-2',
+        revisionId: 'nc-active-ok',
+        copyNumber: 'CP-02',
+        copyCount: 1,
+        departmentOrLocation: 'Hematology',
+        recipientName: 'User B',
+        copiedAt: '2026-12-10',
+        recordedById: admin.user.id,
+        notes: null,
+        isActive: false,
+        createdAt: nowIso,
+      },
+    ]);
+
+    await db.insert(documentWorkflowLogs).values({
+      id: 'nc-log-1',
+      revisionId: 'nc-active-overdue',
+      docNumber: 'QM-NC-001',
+      revisionNo: '01',
+      action: 'PUBLISH_ACTIVE',
+      fromStatus: 'APPROVED',
+      toStatus: 'ACTIVE',
+      actorId: admin.user.id,
+      actorName: admin.user.fullName,
+      comment: null,
+      createdAt: nowIso,
+    });
+
+    await db.insert(documentReadLogs).values([
+      {
+        id: 'nc-read-1',
+        revisionId: 'nc-active-overdue',
+        userId: admin.user.id,
+        userName: admin.user.fullName,
+        department: 'Management',
+        actionType: 'VIEW',
+        readAt: nowIso,
+      },
+      {
+        id: 'nc-read-2',
+        revisionId: 'nc-active-overdue',
+        userId: viewer.user.id,
+        userName: viewer.user.fullName,
+        department: 'Laboratory',
+        actionType: 'ACKNOWLEDGE',
+        readAt: nowIso,
+      },
+    ]);
+
+    const adminRes = await navCountsGet(
+      new Request('http://localhost:3000/api/nav-counts', { headers: { cookie: admin.cookie } })
+    );
+    expect(adminRes.status).toBe(200);
+    const adminBody = (await adminRes.json()) as { counts: Record<string, number> };
+    expect(adminBody.counts).toEqual({
+      masterList: 2,
+      inProgress: 2,
+      reviewDue: 1,
+      reviewDueOverdue: 1,
+      publications: 1,
+      revisions: 1,
+      copies: 2,
+      reads: 2,
+      cancellations: 2,
+    });
+
+    const viewerRes = await navCountsGet(
+      new Request('http://localhost:3000/api/nav-counts', { headers: { cookie: viewer.cookie } })
+    );
+    expect(viewerRes.status).toBe(200);
+    const viewerBody = (await viewerRes.json()) as { counts: Record<string, number | undefined> };
+    expect(viewerBody.counts).toEqual({
+      masterList: 2,
+      reviewDue: 1,
+      reviewDueOverdue: 1,
+      reads: 1,
+    });
+    expect(viewerBody.counts.inProgress).toBeUndefined();
+    expect(viewerBody.counts.publications).toBeUndefined();
+    expect(viewerBody.counts.revisions).toBeUndefined();
+    expect(viewerBody.counts.copies).toBeUndefined();
+    expect(viewerBody.counts.cancellations).toBeUndefined();
+
+    const directViewer = await getSidebarNavCounts(
+      {
+        id: viewer.user.id,
+        username: viewer.user.username,
+        fullName: viewer.user.fullName,
+        email: null,
+        department: null,
+        role: viewer.user.role,
+        roleName: 'VIEWER',
+        canDownload: false,
+        isActive: true,
+        mustChangePassword: false,
+        permissions: [...DEFAULT_ROLE_PERMISSIONS.VIEWER],
+      },
+      dir
+    );
+    expect(directViewer).toEqual({
+      masterList: 2,
+      reviewDue: 1,
+      reviewDueOverdue: 1,
+      reads: 1,
+    });
   });
 });

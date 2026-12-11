@@ -47,6 +47,7 @@ import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { useTheme } from '@/components/ThemeProvider';
 import { useToast } from '@/components/ToastProvider';
 import { DEFAULT_ROLE_PERMISSIONS, type PermissionCode, type UserRole } from '@/lib/domain';
+import type { SidebarNavCounts } from '@/lib/documents-query';
 import { getRoleDisplayLabel } from '@/lib/i18n';
 
 export interface AppShellUser {
@@ -75,12 +76,14 @@ interface CurrentUserContextValue {
   user: AppShellUser | null;
   permissions: PermissionCode[];
   hasPerm: (code: PermissionCode) => boolean;
+  refreshNavCounts: () => Promise<void>;
 }
 
 const CurrentUserContext = createContext<CurrentUserContextValue>({
   user: null,
   permissions: [],
   hasPerm: () => false,
+  refreshNavCounts: async () => {},
 });
 
 export function useCurrentUser(): CurrentUserContextValue {
@@ -89,12 +92,26 @@ export function useCurrentUser(): CurrentUserContextValue {
 
 const SIDEBAR_STORAGE_KEY = 'docupulse-sidebar-collapsed';
 
+type NavCountKey =
+  | 'masterList'
+  | 'inProgress'
+  | 'reviewDue'
+  | 'publications'
+  | 'revisions'
+  | 'copies'
+  | 'reads'
+  | 'cancellations';
+
+type BadgeTone = 'neutral' | 'attention' | 'urgent';
+
 interface NavItem {
   href: string;
   labelTh: string;
   labelEn: string;
   icon: typeof LayoutDashboard;
   requiresPermission?: PermissionCode;
+  countKey?: NavCountKey;
+  badgeTone?: BadgeTone;
 }
 
 const NAV_GROUPS: ReadonlyArray<{
@@ -107,26 +124,77 @@ const NAV_GROUPS: ReadonlyArray<{
     titleEn: 'Core Documents',
     items: [
       { href: '/', labelTh: 'แดชบอร์ด', labelEn: 'Dashboard', icon: LayoutDashboard },
-      { href: '/master-list', labelTh: 'ทะเบียนเอกสาร', labelEn: 'Master List', icon: BookOpenCheck },
+      {
+        href: '/master-list',
+        labelTh: 'ทะเบียนเอกสาร',
+        labelEn: 'Master List',
+        icon: BookOpenCheck,
+        countKey: 'masterList',
+        badgeTone: 'neutral',
+      },
       {
         href: '/in-progress',
         labelTh: 'เอกสารระหว่างดำเนินการ',
         labelEn: 'In-Progress Documents',
         icon: ClipboardList,
         requiresPermission: 'documents:view_non_active',
+        countKey: 'inProgress',
+        badgeTone: 'attention',
       },
-      { href: '/review-due', labelTh: 'ครบกำหนดทบทวน', labelEn: 'Review Due', icon: BellRing },
+      {
+        href: '/review-due',
+        labelTh: 'ครบกำหนดทบทวน',
+        labelEn: 'Review Due',
+        icon: BellRing,
+        countKey: 'reviewDue',
+        badgeTone: 'urgent',
+      },
     ],
   },
   {
     titleTh: 'กระบวนการควบคุม',
     titleEn: 'Control Workflows',
     items: [
-      { href: '/publications', labelTh: 'บันทึกประกาศใช้', labelEn: 'Publications', icon: BadgeCheck },
-      { href: '/revisions', labelTh: 'บันทึกการแก้ไข', labelEn: 'Revision History', icon: History },
-      { href: '/copies', labelTh: 'บันทึกการทำสำเนา', labelEn: 'Controlled Copies', icon: Copy },
-      { href: '/reads', labelTh: 'บันทึกการอ่านเอกสาร', labelEn: 'Read Logs', icon: Eye },
-      { href: '/cancellations', labelTh: 'ยกเลิก / ทำลาย', labelEn: 'Cancel / Destroy', icon: ArchiveX },
+      {
+        href: '/publications',
+        labelTh: 'บันทึกประกาศใช้',
+        labelEn: 'Publications',
+        icon: BadgeCheck,
+        countKey: 'publications',
+        badgeTone: 'attention',
+      },
+      {
+        href: '/revisions',
+        labelTh: 'บันทึกการแก้ไข',
+        labelEn: 'Revision History',
+        icon: History,
+        countKey: 'revisions',
+        badgeTone: 'neutral',
+      },
+      {
+        href: '/copies',
+        labelTh: 'บันทึกการทำสำเนา',
+        labelEn: 'Controlled Copies',
+        icon: Copy,
+        countKey: 'copies',
+        badgeTone: 'neutral',
+      },
+      {
+        href: '/reads',
+        labelTh: 'บันทึกการอ่านเอกสาร',
+        labelEn: 'Read Logs',
+        icon: Eye,
+        countKey: 'reads',
+        badgeTone: 'neutral',
+      },
+      {
+        href: '/cancellations',
+        labelTh: 'ยกเลิก / ทำลาย',
+        labelEn: 'Cancel / Destroy',
+        icon: ArchiveX,
+        countKey: 'cancellations',
+        badgeTone: 'neutral',
+      },
     ],
   },
   {
@@ -138,6 +206,36 @@ const NAV_GROUPS: ReadonlyArray<{
   },
 ];
 
+function formatNavCount(count: number): string {
+  return count > 999 ? '999+' : String(count);
+}
+
+function getNavBadgeClasses(
+  count: number,
+  tone: BadgeTone | undefined,
+  active: boolean,
+  overdueCount: number
+): string {
+  if (count === 0) {
+    return active
+      ? 'bg-[var(--dp-accent)]/20 text-[var(--dp-accent-strong)]'
+      : 'bg-[var(--dp-glass-border)] text-[var(--dp-text-muted)]';
+  }
+  if (tone === 'urgent') {
+    return overdueCount > 0
+      ? 'bg-[var(--dp-danger-bg)] text-[var(--dp-danger)]'
+      : 'bg-[var(--dp-warning-bg)] text-[var(--dp-warning)]';
+  }
+  if (tone === 'attention') {
+    return active
+      ? 'bg-[var(--dp-accent)] text-[var(--dp-on-accent)]'
+      : 'bg-[var(--dp-accent-soft)] text-[var(--dp-accent-strong)]';
+  }
+  return active
+    ? 'bg-[var(--dp-accent)] text-[var(--dp-on-accent)]'
+    : 'bg-[var(--dp-glass-border)] text-[var(--dp-text-secondary)]';
+}
+
 function isRouteActive(pathname: string, href: string): boolean {
   if (href === '/') {
     return pathname === '/';
@@ -147,10 +245,11 @@ function isRouteActive(pathname: string, href: string): boolean {
 
 export interface AppShellProps {
   user: AppShellUser;
+  initialNavCounts?: SidebarNavCounts;
   children: React.ReactNode;
 }
 
-export function AppShell({ user, children }: AppShellProps) {
+export function AppShell({ user, initialNavCounts, children }: AppShellProps) {
   const pathname = usePathname() || '/';
   const router = useRouter();
   const { locale, t } = useLanguage();
@@ -158,6 +257,7 @@ export function AppShell({ user, children }: AppShellProps) {
   const { showToast } = useToast();
 
   const [collapsed, setCollapsed] = useState(false);
+  const [navCounts, setNavCounts] = useState<SidebarNavCounts | null>(initialNavCounts ?? null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
@@ -168,12 +268,39 @@ export function AppShell({ user, children }: AppShellProps) {
   const manualOpenerRef = useRef<HTMLElement | null>(null);
   const manualCloseBtnRef = useRef<HTMLButtonElement | null>(null);
   const wasManualOpenRef = useRef(false);
+  const prevPathnameRef = useRef(pathname);
 
   const permissions = useMemo(() => resolveUserPermissions(user), [user]);
   const hasPerm = useCallback(
     (code: PermissionCode) => permissions.includes(code),
     [permissions]
   );
+
+  const refreshNavCounts = useCallback(async () => {
+    if (initialNavCounts === undefined) return;
+    try {
+      const res = await fetch('/api/nav-counts', { cache: 'no-store' });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.counts) {
+        setNavCounts(data.counts as SidebarNavCounts);
+      }
+    } catch {
+      // Ignore background count refresh failures
+    }
+  }, [initialNavCounts]);
+
+  useEffect(() => {
+    if (initialNavCounts !== undefined) {
+      setNavCounts(initialNavCounts);
+    }
+  }, [initialNavCounts]);
+
+  useEffect(() => {
+    if (prevPathnameRef.current !== pathname) {
+      prevPathnameRef.current = pathname;
+      void refreshNavCounts();
+    }
+  }, [pathname, refreshNavCounts]);
 
   const canManageUsers = hasPerm('users:manage');
   const canManageRbac = hasPerm('rbac:manage');
@@ -315,9 +442,10 @@ export function AppShell({ user, children }: AppShellProps) {
   );
 
   const roleLabel = getRoleDisplayLabel(user.role, user.roleName, locale);
+  const reviewDueOverdue = navCounts?.reviewDueOverdue ?? 0;
 
   return (
-    <CurrentUserContext.Provider value={{ user, permissions, hasPerm }}>
+    <CurrentUserContext.Provider value={{ user, permissions, hasPerm, refreshNavCounts }}>
       <div className="dp-canvas flex min-h-dvh w-full">
         <a href="#main-content" className="dp-skip-link">
           {t('ข้ามไปยังเนื้อหาหลัก', 'Skip to main content')}
@@ -328,7 +456,7 @@ export function AppShell({ user, children }: AppShellProps) {
           data-testid="desktop-sidebar"
           data-collapsed={collapsed ? 'true' : 'false'}
           className={`dp-glass sticky top-0 hidden h-dvh shrink-0 flex-col border-y-0 border-l-0 border-r border-[var(--dp-glass-border)] shadow-none transition-all duration-200 lg:flex ${
-            collapsed ? 'w-[68px] px-2 py-4' : 'w-[244px] px-3.5 py-4'
+            collapsed ? 'w-[68px] px-2 py-4' : 'w-[268px] px-3.5 py-4'
           }`}
         >
           <div className="flex min-h-0 flex-1 flex-col">
@@ -340,7 +468,7 @@ export function AppShell({ user, children }: AppShellProps) {
               <Link
                 href="/"
                 aria-label={t('หน้าหลัก DocuPulse', 'DocuPulse Home')}
-                className="min-w-0"
+                className={collapsed ? 'min-w-0' : 'min-w-0 flex-1 overflow-hidden'}
               >
                 <DocuPulseLogo collapsed={collapsed} />
               </Link>
@@ -385,11 +513,19 @@ export function AppShell({ user, children }: AppShellProps) {
                         const active = isRouteActive(pathname, item.href);
                         const Icon = item.icon;
                         const label = t(item.labelTh, item.labelEn);
+                        const rawCount =
+                          item.countKey && navCounts ? navCounts[item.countKey] : undefined;
+                        const hasCount = typeof rawCount === 'number';
+                        const showCollapsedDot =
+                          collapsed &&
+                          hasCount &&
+                          rawCount > 0 &&
+                          (item.badgeTone === 'urgent' || item.badgeTone === 'attention');
                         return (
                           <li key={item.href}>
                             <Link
                               href={item.href}
-                              title={label}
+                              title={hasCount ? `${label} (${rawCount})` : label}
                               aria-label={label}
                               aria-current={active ? 'page' : undefined}
                               className={`group relative flex items-center rounded-xl py-2.5 text-[13.5px] font-medium transition ${
@@ -414,7 +550,34 @@ export function AppShell({ user, children }: AppShellProps) {
                                 }`}
                                 aria-hidden="true"
                               />
-                              {!collapsed && <span className="truncate">{label}</span>}
+                              {!collapsed && (
+                                <span className="min-w-0 flex-1 truncate">{label}</span>
+                              )}
+                              {!collapsed && hasCount && (
+                                <span
+                                  data-testid={`nav-count-${item.countKey}`}
+                                  className={`dp-tabular ml-auto inline-flex min-w-[1.5rem] shrink-0 items-center justify-center rounded-full px-2 py-0.5 text-xs font-bold leading-none ${getNavBadgeClasses(
+                                    rawCount,
+                                    item.badgeTone,
+                                    active,
+                                    reviewDueOverdue
+                                  )}`}
+                                >
+                                  {formatNavCount(rawCount)}
+                                </span>
+                              )}
+                              {showCollapsedDot && (
+                                <span
+                                  aria-hidden="true"
+                                  className={`absolute right-2 top-2 h-2 w-2 rounded-full ${
+                                    item.badgeTone === 'urgent'
+                                      ? reviewDueOverdue > 0
+                                        ? 'bg-[var(--dp-danger)]'
+                                        : 'bg-[var(--dp-warning)]'
+                                      : 'bg-[var(--dp-accent)]'
+                                  }`}
+                                />
+                              )}
                             </Link>
                           </li>
                         );
@@ -694,7 +857,7 @@ export function AppShell({ user, children }: AppShellProps) {
 
           <Link
             href="/review-due"
-            className={`flex min-h-[44px] min-w-[52px] flex-col items-center justify-center gap-0.5 rounded-xl px-2.5 py-1 text-xs font-medium ${
+            className={`relative flex min-h-[44px] min-w-[52px] flex-col items-center justify-center gap-0.5 rounded-xl px-2.5 py-1 text-xs font-medium ${
               isRouteActive(pathname, '/review-due')
                 ? 'text-[var(--dp-accent-strong)]'
                 : 'text-[var(--dp-text-muted)]'
@@ -702,6 +865,19 @@ export function AppShell({ user, children }: AppShellProps) {
           >
             <BellRing className="h-5 w-5" aria-hidden="true" />
             <span>{t('ทบทวน', 'Review')}</span>
+            {typeof navCounts?.reviewDue === 'number' && navCounts.reviewDue > 0 && (
+              <span
+                data-testid="mobile-bar-review-due-count"
+                className={`dp-tabular absolute right-1 top-0.5 inline-flex min-w-[1.25rem] items-center justify-center rounded-full px-1.5 py-0.5 text-xs font-bold leading-none ${getNavBadgeClasses(
+                  navCounts.reviewDue,
+                  'urgent',
+                  isRouteActive(pathname, '/review-due'),
+                  reviewDueOverdue
+                )}`}
+              >
+                {formatNavCount(navCounts.reviewDue)}
+              </span>
+            )}
           </Link>
 
           <button
@@ -761,6 +937,9 @@ export function AppShell({ user, children }: AppShellProps) {
                         .map((item) => {
                           const Icon = item.icon;
                           const active = isRouteActive(pathname, item.href);
+                          const rawCount =
+                            item.countKey && navCounts ? navCounts[item.countKey] : undefined;
+                          const hasCount = typeof rawCount === 'number';
                           return (
                             <Link
                               key={item.href}
@@ -776,7 +955,22 @@ export function AppShell({ user, children }: AppShellProps) {
                                 className="h-4 w-4 shrink-0 text-[var(--dp-accent)]"
                                 aria-hidden="true"
                               />
-                              <span className="truncate">{t(item.labelTh, item.labelEn)}</span>
+                              <span className="min-w-0 flex-1 truncate">
+                                {t(item.labelTh, item.labelEn)}
+                              </span>
+                              {hasCount && (
+                                <span
+                                  data-testid={`mobile-nav-count-${item.countKey}`}
+                                  className={`dp-tabular ml-auto inline-flex min-w-[1.5rem] shrink-0 items-center justify-center rounded-full px-2 py-0.5 text-xs font-bold leading-none ${getNavBadgeClasses(
+                                    rawCount,
+                                    item.badgeTone,
+                                    active,
+                                    reviewDueOverdue
+                                  )}`}
+                                >
+                                  {formatNavCount(rawCount)}
+                                </span>
+                              )}
                             </Link>
                           );
                         })}

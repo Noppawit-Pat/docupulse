@@ -15,6 +15,7 @@ import { ensureDatabaseReady, getDb } from '@/db';
 import {
   appSettings,
   controlledCopies,
+  documentReadLogs,
   documentRevisions,
   documentWorkflowLogs,
   type ControlledCopyRow,
@@ -801,4 +802,143 @@ export async function getDashboardSummary(
       }),
     },
   };
+}
+
+export interface SidebarNavCounts {
+  masterList?: number;
+  inProgress?: number;
+  reviewDue?: number;
+  reviewDueOverdue?: number;
+  publications?: number;
+  revisions?: number;
+  copies?: number;
+  reads?: number;
+  cancellations?: number;
+}
+
+const PRE_ACTIVE_STATUS_SET = new Set<string>([
+  'DRAFT',
+  'PENDING_REVIEW',
+  'REVIEWED',
+  'PENDING_APPROVED',
+  'APPROVED',
+  'REJECTED',
+]);
+
+/**
+ * Computes RBAC-scoped navigation badge counts for the sidebar and mobile drawer.
+ */
+export async function getSidebarNavCounts(
+  actor: AuthUser,
+  dataDir?: string
+): Promise<SidebarNavCounts> {
+  await ensureDatabaseReady(dataDir);
+  const db = getDb(dataDir);
+
+  const canViewActive = hasPermission(actor, 'documents:view_active');
+  const canViewNonActive = hasPermission(actor, 'documents:view_non_active');
+  const canPublish = hasPermission(actor, 'documents:publish');
+  const canManageCopies = hasPermission(actor, 'copies:manage');
+  const canViewAllReads = hasPermission(actor, 'reads:view_all');
+  const todayIso = todayBangkokIso();
+
+  let reviewCutoffIso = todayIso;
+  if (canViewActive) {
+    const [settingsRow] = await db
+      .select()
+      .from(appSettings)
+      .where(eq(appSettings.id, 1))
+      .limit(1);
+    const reminderDays = parseReminderDays(settingsRow?.reviewReminderDaysJson);
+    reviewCutoffIso = addDaysIso(todayIso, Math.max(...reminderDays));
+  }
+
+  const [statusRows, reviewDueStats, revisionLogRows, copyRows, readRows] = await Promise.all([
+    canViewActive || canViewNonActive || canPublish
+      ? db
+          .select({
+            status: documentRevisions.status,
+            cnt: sql<number>`COUNT(*)`,
+          })
+          .from(documentRevisions)
+          .groupBy(documentRevisions.status)
+      : Promise.resolve(null),
+    canViewActive
+      ? db
+          .select({
+            total: sql<number>`COUNT(*)`,
+            overdue: sql<number>`COALESCE(SUM(CASE WHEN ${documentRevisions.nextReviewDate} < ${todayIso} THEN 1 ELSE 0 END), 0)`,
+          })
+          .from(documentRevisions)
+          .where(
+            and(
+              eq(documentRevisions.status, 'ACTIVE'),
+              lte(documentRevisions.nextReviewDate, reviewCutoffIso)
+            )
+          )
+      : Promise.resolve(null),
+    canViewNonActive
+      ? db.select({ cnt: sql<number>`COUNT(*)` }).from(documentWorkflowLogs)
+      : Promise.resolve(null),
+    canManageCopies
+      ? db.select({ cnt: sql<number>`COUNT(*)` }).from(controlledCopies)
+      : Promise.resolve(null),
+    db
+      .select({ cnt: sql<number>`COUNT(*)` })
+      .from(documentReadLogs)
+      .where(canViewAllReads ? undefined : eq(documentReadLogs.userId, actor.id)),
+  ]);
+
+  const counts: SidebarNavCounts = {};
+
+  if (statusRows) {
+    let activeTotal = 0;
+    let inProgressTotal = 0;
+    let approvedTotal = 0;
+    let cancelledOrDestroyedTotal = 0;
+
+    for (const row of statusRows) {
+      const cnt = Number(row.cnt ?? 0);
+      if (row.status === 'ACTIVE') {
+        activeTotal += cnt;
+      }
+      if (PRE_ACTIVE_STATUS_SET.has(row.status)) {
+        inProgressTotal += cnt;
+      }
+      if (row.status === 'APPROVED') {
+        approvedTotal += cnt;
+      }
+      if (row.status === 'CANCELLED' || row.status === 'DESTROYED') {
+        cancelledOrDestroyedTotal += cnt;
+      }
+    }
+
+    if (canViewActive) {
+      counts.masterList = activeTotal;
+    }
+    if (canViewNonActive) {
+      counts.inProgress = inProgressTotal;
+      counts.cancellations = cancelledOrDestroyedTotal;
+    }
+    if (canViewNonActive || canPublish) {
+      counts.publications = approvedTotal;
+    }
+  }
+
+  if (reviewDueStats) {
+    counts.reviewDue = Number(reviewDueStats[0]?.total ?? 0);
+    counts.reviewDueOverdue = Number(reviewDueStats[0]?.overdue ?? 0);
+  }
+
+  if (revisionLogRows) {
+    counts.revisions = Number(revisionLogRows[0]?.cnt ?? 0);
+  }
+
+  if (copyRows) {
+    counts.copies = Number(copyRows[0]?.cnt ?? 0);
+  }
+
+  counts.reads = Number(readRows[0]?.cnt ?? 0);
+
+  return counts;
 }

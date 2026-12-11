@@ -32,7 +32,7 @@ interface ReviewDueItem {
 
 export default function ReviewDuePage() {
   const router = useRouter();
-  const { hasPerm } = useCurrentUser();
+  const { hasPerm, refreshNavCounts } = useCurrentUser();
   const { locale, t } = useLanguage();
   const { showToast } = useToast();
 
@@ -163,6 +163,7 @@ export default function ReviewDuePage() {
         variant: 'success',
       });
       setConfirmTarget(null);
+      void refreshNavCounts();
       await loadReviewDue();
     } catch {
       setModalError(
@@ -195,6 +196,7 @@ export default function ReviewDuePage() {
         description: `${item.docNumber} Rev ${data.document.revisionNo}`,
         variant: 'success',
       });
+      void refreshNavCounts();
       router.push(`/documents/${data.document.id}`);
     } catch {
       showToast({

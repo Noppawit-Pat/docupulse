@@ -71,7 +71,7 @@ type ModalMode = null | 'REJECT' | 'PUBLISH_ACTIVE' | 'CONFIRM_NO_CHANGE' | 'MAN
 export default function DocumentDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const { user, permissions, hasPerm } = useCurrentUser();
+  const { user, permissions, hasPerm, refreshNavCounts } = useCurrentUser();
   const { locale, t } = useLanguage();
   const { showToast } = useToast();
 
@@ -206,6 +206,7 @@ export default function DocumentDetailPage() {
         description: `${detail.document.docNumber} Rev ${detail.document.revisionNo}`,
         variant: 'success',
       });
+      void refreshNavCounts();
       await loadDetail();
     } catch {
       const msg = t('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อดำเนินการได้', 'Unable to connect to the server');
@@ -249,6 +250,7 @@ export default function DocumentDetailPage() {
         ),
         variant: 'success',
       });
+      void refreshNavCounts();
       router.push(`/documents/${data.document.id}`);
     } catch {
       showToast({
